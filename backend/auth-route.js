@@ -67,7 +67,48 @@ export async function seedAdmin(db) {
     [username, hashPassword(password)]);
 }
 
+async function startSession(db, res, user) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expires = new Date(Date.now() + DAYS * 24 * 60 * 60 * 1000);
+  await db.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+    [tokenHash(token), user.id, expires]);
+  setCookie(res, token, DAYS * 24 * 60 * 60);
+}
+
 export function registerAuthRoutes(app, db) {
+  // Pehli baar setup: users table khali ho tabhi admin banta hai, uske baad
+  // ye route hamesha band. Admin ka email password owner khud live site par
+  // secure saved login se bharta hai, password kahin print nahi hota.
+  app.get('/auth/setup-status', async (req, res) => {
+    try {
+      const [rows] = await db.query('SELECT COUNT(*) AS n FROM users');
+      res.json({ok: true, setupRequired: rows[0].n === 0});
+    } catch (e) {
+      res.status(500).json({ok: false, error: 'Setup check fail ho gaya.'});
+    }
+  });
+
+  app.post('/auth/setup', async (req, res) => {
+    try {
+      const username = String((req.body || {}).username || '').trim();
+      const password = String((req.body || {}).password || '');
+      if (!username || password.length < 6) {
+        return res.status(400).json({ok: false, error: 'Email aur kam se kam 6 character ka password chahiye.'});
+      }
+      const [rows] = await db.query('SELECT COUNT(*) AS n FROM users');
+      if (rows[0].n > 0) {
+        return res.status(409).json({ok: false, error: 'Admin pehle se bana hai. Sign in karo.'});
+      }
+      const [ins] = await db.query('INSERT INTO users (username, password_hash) VALUES (?, ?)',
+        [username, hashPassword(password)]);
+      const user = {id: ins.insertId, username};
+      await startSession(db, res, user);
+      res.json({ok: true, user});
+    } catch (e) {
+      res.status(500).json({ok: false, error: 'Setup fail ho gaya.'});
+    }
+  });
+
   app.post('/auth/login', async (req, res) => {
     try {
       const username = String((req.body || {}).username || '').trim();

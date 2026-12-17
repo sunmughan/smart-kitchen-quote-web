@@ -100,6 +100,7 @@ function App() {
   const [login, setLogin] = useState({username: '', password: ''});
   const [loginError, setLoginError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(false);
   const first = useRef(true);
 
   // Secured auth: login bina app open nahi hota. Session backend database me hai,
@@ -120,6 +121,8 @@ function App() {
         setUser(d.user || null); setAuth('in'); loadState();
       })
       .catch(() => setAuth('out'));
+    fetch(API + '/auth/setup-status', {credentials: 'include'})
+      .then(r => r.json()).then(d => setSetupRequired(!!d.setupRequired)).catch(() => {});
   }, []);
   useEffect(() => {
     if (auth !== 'in' || !loaded) return;
@@ -136,7 +139,7 @@ function App() {
     e.preventDefault();
     setSigningIn(true); setLoginError('');
     try {
-      const r = await fetch(API + '/auth/login', {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(login)});
+      const r = await fetch(API + (setupRequired ? '/auth/setup' : '/auth/login'), {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(login)});
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setLoginError(d.error || 'Login nahi hua. Username password check karo.'); return; }
       setUser(d.user || {username: login.username});
@@ -174,17 +177,18 @@ function App() {
             <div className="logo" style={{background: seed.biz.colour}}>S</div>
             <div><h1>Smart Kitchen Studio</h1><p>Quotation and invoice studio</p></div>
           </div>
-          <h2>Sign in</h2>
+          <h2>{setupRequired ? 'Create admin login' : 'Sign in'}</h2>
           {auth === 'checking' ? <p className="muted">Session check ho raha hai.</p> : (
             <>
-              <label className="f">Username
-                <input autoComplete="username" required value={login.username} onChange={e => setLogin({...login, username: e.target.value})} />
+              {setupRequired ? <p className="muted">Pehli baar setup hai. Apna login email aur password yahi set karo, phir app khulega.</p> : null}
+              <label className="f">Email
+                <input type="email" autoComplete="username" required value={login.username} onChange={e => setLogin({...login, username: e.target.value})} />
               </label>
               <label className="f">Password
-                <input type="password" autoComplete="current-password" required value={login.password} onChange={e => setLogin({...login, password: e.target.value})} />
+                <input type="password" autoComplete={setupRequired ? 'new-password' : 'current-password'} required value={login.password} onChange={e => setLogin({...login, password: e.target.value})} />
               </label>
               {loginError ? <p className="login-error">{loginError}</p> : null}
-              <button className="btn login-btn" type="submit" disabled={signingIn}>{signingIn ? 'Signing in' : 'Sign in'}</button>
+              <button className="btn login-btn" type="submit" disabled={signingIn}>{signingIn ? 'Please wait' : (setupRequired ? 'Create admin and open app' : 'Sign in')}</button>
             </>
           )}
         </form>
