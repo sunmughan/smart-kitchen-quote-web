@@ -142,10 +142,13 @@ function App() {
         <span className="badge green">{sync}</span>
       </header>
 
-      <nav className="tabs">
-        {[['home', 'Home'], ['leads', 'Leads'], ['clients', 'Clients'], ['docs', 'Quotation and Invoice'], ['settings', 'Branding and Payment']].map(([k, label]) =>
-          <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{label}</button>)}
+      <div className="layout">
+      <nav className="menu" aria-label="Main menu">
+        <div className="menu-title">Menu</div>
+        {[['home', '⌂', 'Home'], ['leads', '◎', 'Leads'], ['clients', '◉', 'Clients'], ['docs', '▤', 'Quotation and Invoice'], ['settings', '⚙', 'Branding and Payment']].map(([k, icon, label]) =>
+          <button key={k} className={'menu-item' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}><span className="mi">{icon}</span>{label}</button>)}
       </nav>
+      <main>
 
       {tab === 'home' && (
         <div className="col">
@@ -306,6 +309,8 @@ function App() {
           </div>
         </div>
       )}
+      </main>
+      </div>
     </div>
   );
 }
