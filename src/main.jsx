@@ -6,11 +6,9 @@ import '@astryxdesign/theme-neutral/theme.css';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {Heading} from '@astryxdesign/core/Heading';
-import {Badge} from '@astryxdesign/core/Badge';
 import './style.css';
 
-const API = import.meta.env.VITE_API_URL || 'https://test.codeair.tech/smart-kitchen/api.php';
-const KEY = 'smart-kitchen-quote-v2';
+const API = import.meta.env.VITE_API_URL || 'https://test.codeair.tech/smart-kitchen-api';
 const uid = () => Math.random().toString(36).slice(2, 9);
 const inr = n => 'Rs ' + Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits: 0});
 const today = () => new Date().toISOString().slice(0, 10);
@@ -21,9 +19,6 @@ const seed = {
   leads: [], clients: [], docs: [],
 };
 
-function load() {
-  try { return {...seed, ...JSON.parse(localStorage.getItem(KEY) || '{}')}; } catch { return seed; }
-}
 function totals(doc) {
   const sub = doc.items.reduce((s, i) => s + (+i.qty || 0) * (+i.rate || 0), 0);
   const disc = sub * (+doc.discount || 0) / 100;
@@ -96,26 +91,65 @@ ${doc.terms ? `<p class="muted" style="margin-top:16px"><b>Terms</b><br>${doc.te
 }
 
 function App() {
-  const [state, setState] = useState(load);
+  const [state, setState] = useState(seed);
   const [tab, setTab] = useState('home');
-  const [sync, setSync] = useState('Local save');
+  const [loaded, setLoaded] = useState(false);
   const [editDoc, setEditDoc] = useState(null);
+  const [auth, setAuth] = useState('checking');
+  const [user, setUser] = useState(null);
+  const [login, setLogin] = useState({username: '', password: ''});
+  const [loginError, setLoginError] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
   const first = useRef(true);
 
+  // Secured auth: login bina app open nahi hota. Session backend database me hai,
+  // browser me sirf httpOnly cookie jaati hai. Data bhi backend database se hi aata hai.
+  const loadState = async () => {
+    const r = await fetch(API + '/state', {credentials: 'include'});
+    if (r.status === 401) { setAuth('out'); return; }
+    const d = await r.json().catch(() => ({}));
+    if (d && d.state) setState({...seed, ...d.state});
+    first.current = true;
+    setLoaded(true);
+  };
   useEffect(() => {
-    fetch(API).then(r => r.json()).then(d => {
-      if (d && d.state) { setState({...seed, ...d.state}); setSync('Backend connected'); }
-    }).catch(() => setSync('Local save, backend offline'));
+    fetch(API + '/auth/me', {credentials: 'include'})
+      .then(async r => {
+        if (!r.ok) { setAuth('out'); return; }
+        const d = await r.json().catch(() => ({}));
+        setUser(d.user || null); setAuth('in'); loadState();
+      })
+      .catch(() => setAuth('out'));
   }, []);
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    if (auth !== 'in' || !loaded) return;
     if (first.current) { first.current = false; return; }
     const id = setTimeout(() => {
-      fetch(API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({state})})
-        .then(r => r.json()).then(() => setSync('Backend saved')).catch(() => setSync('Local save, backend offline'));
+      fetch(API + '/state', {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({state})})
+        .then(r => { if (r.status === 401) { setAuth('out'); setLoaded(false); } })
+        .catch(() => {});
     }, 800);
     return () => clearTimeout(id);
-  }, [state]);
+  }, [state, loaded, auth]);
+
+  const signIn = async e => {
+    e.preventDefault();
+    setSigningIn(true); setLoginError('');
+    try {
+      const r = await fetch(API + '/auth/login', {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(login)});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setLoginError(d.error || 'Login nahi hua. Username password check karo.'); return; }
+      setUser(d.user || {username: login.username});
+      setLogin({username: '', password: ''});
+      setAuth('in'); loadState();
+    } catch {
+      setLoginError('Backend se connect nahi hua. Dobara try karo.');
+    } finally { setSigningIn(false); }
+  };
+  const signOut = async () => {
+    await fetch(API + '/auth/logout', {method: 'POST', credentials: 'include'}).catch(() => {});
+    setAuth('out'); setUser(null); setLoaded(false); setState(seed); setTab('home');
+  };
 
   const set = (k, v) => setState(s => ({...s, [k]: typeof v === 'function' ? v(s[k]) : v}));
   const pending = useMemo(() => state.docs.filter(d => d.type === 'invoice').reduce((s, d) => s + Math.max(0, totals(d).balance), 0), [state.docs]);
@@ -132,6 +166,32 @@ function App() {
   const doc = state.docs.find(d => d.id === editDoc);
   const updDoc = patch => set('docs', ds => ds.map(d => d.id === editDoc ? {...d, ...patch} : d));
 
+  if (auth !== 'in') {
+    return (
+      <div className="login-shell">
+        <form className="card login-card" onSubmit={signIn}>
+          <div className="brand">
+            <div className="logo" style={{background: seed.biz.colour}}>S</div>
+            <div><h1>Smart Kitchen Studio</h1><p>Quotation and invoice studio</p></div>
+          </div>
+          <h2>Sign in</h2>
+          {auth === 'checking' ? <p className="muted">Session check ho raha hai.</p> : (
+            <>
+              <label className="f">Username
+                <input autoComplete="username" required value={login.username} onChange={e => setLogin({...login, username: e.target.value})} />
+              </label>
+              <label className="f">Password
+                <input type="password" autoComplete="current-password" required value={login.password} onChange={e => setLogin({...login, password: e.target.value})} />
+              </label>
+              {loginError ? <p className="login-error">{loginError}</p> : null}
+              <button className="btn login-btn" type="submit" disabled={signingIn}>{signingIn ? 'Signing in' : 'Sign in'}</button>
+            </>
+          )}
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -139,7 +199,7 @@ function App() {
           <div className="logo" style={{background: state.biz.colour}}>{state.biz.logo ? <img src={state.biz.logo} alt="" /> : (state.biz.name || 'S')[0]}</div>
           <div><h1>{state.biz.name}</h1><p>Smart Kitchen Studio</p></div>
         </div>
-        <div className="row"><span className="badge green">{sync}</span><button className="btn" onClick={() => newDoc('quotation')}>+ New quotation</button></div>
+        <button className="btn" onClick={() => newDoc('quotation')}>+ New quotation</button>
       </header>
 
       <div className="layout">
@@ -147,6 +207,9 @@ function App() {
         <div className="menu-title">Menu</div>
         {[['home', '⌂', 'Home'], ['leads', '◎', 'Leads'], ['clients', '◉', 'Clients'], ['quotation', '▤', 'Quotation'], ['invoice', '▦', 'Invoice'], ['settings', '⚙', 'Settings']].map(([k, icon, label]) =>
           <button key={k} className={'menu-item' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}><span className="mi">{icon}</span>{label}</button>)}
+        <div className="menu-spacer" />
+        {user ? <div className="menu-user">{user.username}</div> : null}
+        <button className="menu-item" onClick={signOut}><span className="mi">⏻</span>Logout</button>
       </nav>
       <main>
 
@@ -176,7 +239,7 @@ function App() {
                     <td><b>{d.number}</b></td>
                     <td>{state.clients.find(c => c.id === d.clientId)?.name || 'No client'}</td>
                     <td>{d.date}</td>
-                    <td><span className="badge grey">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
+                    <td><span className="muted">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
                     <td className="right"><b>{inr(totals(d).grand)}</b></td>
                     <td className="right">{inr(Math.max(0, totals(d).balance))}</td>
                     <td className="right"><div className="row" style={{justifyContent: 'flex-end'}}>
@@ -223,7 +286,7 @@ function App() {
                     <td><b>{d.number}</b></td>
                     <td>{state.clients.find(c => c.id === d.clientId)?.name || 'No client'}</td>
                     <td>{d.date}</td>
-                    <td><span className="badge">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
+                    <td><span className="muted">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
                     <td className="right"><b>{inr(totals(d).grand)}</b></td>
                     <td className="right">{inr(Math.max(0, totals(d).balance))}</td>
                     <td className="right"><div className="row" style={{justifyContent: 'flex-end'}}>
@@ -242,7 +305,7 @@ function App() {
             <div className="card col">
               <div className="row" style={{justifyContent: 'space-between'}}>
                 <Heading level={2}>{doc.number}</Heading>
-                <span className="badge">{totals(doc).grand > 100000 ? 'Bank details PDF me aayegi' : 'Sirf QR PDF me aayega'}</span>
+                <span className="muted">{totals(doc).grand > 100000 ? 'Bank details PDF me aayegi' : 'Sirf QR PDF me aayega'}</span>
               </div>
               <div className="grid2">
                 <label className="f">Client
@@ -363,7 +426,7 @@ function People({title, items, fields, statusField, statuses, onChange, extra}) 
               <tr key={p.id}>
                 <td><b>{p.name}</b></td>
                 <td className="muted">{fields.slice(1).map(f => p[f]).filter(Boolean).join(' · ') || '—'}</td>
-                <td><span className="badge grey">{p[statusField]}</span></td>
+                <td><span className="muted">{p[statusField]}</span></td>
                 <td className="right"><div className="row" style={{justifyContent: 'flex-end'}}>
                   {extra && extra(p)}
                   <select style={{width: 'auto'}} value={p[statusField]} onChange={e => onChange(items.map(x => x.id === p.id ? {...x, [statusField]: e.target.value} : x))}>
