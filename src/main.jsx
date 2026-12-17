@@ -127,7 +127,7 @@ function App() {
       date: today(), validity: '', clientId: state.clients[0]?.id || '', gst: true, gstRate: 18, discount: 0, paid: 0,
       stages: '10% booking\n50% material order\n30% delivery\n10% handover', terms: 'Final billing on actual site measurement.\nScope outside this document needs written approval first.',
       items: [{name: 'Base unit', spec: 'BWP plywood 18mm, laminate shutter, soft close hardware', qty: 10, unit: 'rft', rate: 12000}]};
-    set('docs', d => [doc, ...d]); setEditDoc(doc.id); setTab('docs');
+    set('docs', d => [doc, ...d]); setEditDoc(doc.id); setTab(type);
   };
   const doc = state.docs.find(d => d.id === editDoc);
   const updDoc = patch => set('docs', ds => ds.map(d => d.id === editDoc ? {...d, ...patch} : d));
@@ -137,46 +137,54 @@ function App() {
       <header className="topbar">
         <div className="brand">
           <div className="logo" style={{background: state.biz.colour}}>{state.biz.logo ? <img src={state.biz.logo} alt="" /> : (state.biz.name || 'S')[0]}</div>
-          <div><h1>{state.biz.name}</h1><p>Quotation and invoice studio</p></div>
+          <div><h1>{state.biz.name}</h1><p>Smart Kitchen Studio</p></div>
         </div>
-        <span className="badge green">{sync}</span>
+        <div className="row"><span className="badge green">{sync}</span><button className="btn" onClick={() => newDoc('quotation')}>+ New quotation</button></div>
       </header>
 
       <div className="layout">
       <nav className="menu" aria-label="Main menu">
         <div className="menu-title">Menu</div>
-        {[['home', '⌂', 'Home'], ['leads', '◎', 'Leads'], ['clients', '◉', 'Clients'], ['docs', '▤', 'Quotation and Invoice'], ['settings', '⚙', 'Branding and Payment']].map(([k, icon, label]) =>
+        {[['home', '⌂', 'Home'], ['leads', '◎', 'Leads'], ['clients', '◉', 'Clients'], ['quotation', '▤', 'Quotation'], ['invoice', '▦', 'Invoice'], ['settings', '⚙', 'Settings']].map(([k, icon, label]) =>
           <button key={k} className={'menu-item' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}><span className="mi">{icon}</span>{label}</button>)}
       </nav>
       <main>
 
       {tab === 'home' && (
         <div className="col">
-          <div className="grid">
-            <div className="card"><p className="muted">Leads</p><p className="stat">{state.leads.length}</p></div>
-            <div className="card"><p className="muted">Clients</p><p className="stat">{state.clients.length}</p></div>
-            <div className="card"><p className="muted">Quoted value</p><p className="stat">{inr(quoted)}</p></div>
-            <div className="card"><p className="muted">Balance pending</p><p className="stat">{inr(pending)}</p></div>
-          </div>
-          <div className="card col">
-            <Heading level={2}>Start</Heading>
+          <div className="page-head">
+            <div><h2>Home</h2><p>Leads, clients, quotations aur invoices ka saaf hisaab.</p></div>
             <div className="row">
-              <Button label="New quotation" variant="primary" onClick={() => newDoc('quotation')} />
-              <Button label="New invoice" onClick={() => newDoc('invoice')} />
-              <Button label="Add lead" onClick={() => setTab('leads')} />
+              <button className="btn" onClick={() => newDoc('quotation')}>New quotation</button>
+              <button className="btn ghost" onClick={() => newDoc('invoice')}>New invoice</button>
+              <button className="btn ghost" onClick={() => setTab('leads')}>Add lead</button>
             </div>
-            <p className="muted">Amount Rs 1,00,000 se upar hoga to bank details PDF me auto aayegi. Neeche sirf QR dikhega.</p>
           </div>
-          <div className="card">
-            <h2>Recent documents</h2>
-            {state.docs.length === 0 ? <div className="empty">Abhi koi document nahi hai. New quotation se shuru karo.</div> :
-              state.docs.slice(0, 8).map(d => (
-                <div className="item" key={d.id}>
-                  <div><b>{d.number}</b> <span className="badge grey">{d.type}</span><div className="muted">{state.clients.find(c => c.id === d.clientId)?.name || 'No client'} · {d.date}</div></div>
-                  <div className="row"><b>{inr(totals(d).grand)}</b>
-                    <button className="btn ghost sm" onClick={() => {setEditDoc(d.id); setTab('docs');}}>Open</button>
-                    <button className="btn ghost sm" onClick={() => printDoc(state, d)}>PDF</button></div>
-                </div>))}
+          <div className="grid">
+            <div className="card"><p className="kpi-label">Leads</p><p className="stat">{state.leads.length}</p></div>
+            <div className="card"><p className="kpi-label">Clients</p><p className="stat">{state.clients.length}</p></div>
+            <div className="card"><p className="kpi-label">Quoted value</p><p className="stat">{inr(quoted)}</p></div>
+            <div className="card"><p className="kpi-label">Balance pending</p><p className="stat">{inr(pending)}</p></div>
+          </div>
+          <div className="card flush">
+            <div className="card-head"><h2>Recent documents</h2><span className="muted">Amount Rs 1,00,000 se upar bank details PDF me auto aayegi, neeche sirf QR.</span></div>
+            {state.docs.length === 0 ? <div className="empty">Abhi koi document nahi hai. New quotation se shuru karo.</div> : (
+              <div className="table-wrap"><table>
+                <thead><tr><th>Number</th><th>Client</th><th>Date</th><th>Type</th><th className="right">Amount</th><th className="right">Balance</th><th className="right">Action</th></tr></thead>
+                <tbody>{state.docs.slice(0, 8).map(d => (
+                  <tr key={d.id}>
+                    <td><b>{d.number}</b></td>
+                    <td>{state.clients.find(c => c.id === d.clientId)?.name || 'No client'}</td>
+                    <td>{d.date}</td>
+                    <td><span className="badge grey">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
+                    <td className="right"><b>{inr(totals(d).grand)}</b></td>
+                    <td className="right">{inr(Math.max(0, totals(d).balance))}</td>
+                    <td className="right"><div className="row" style={{justifyContent: 'flex-end'}}>
+                      <button className="btn ghost sm" onClick={() => {setEditDoc(d.id); setTab(d.type);}}>Open</button>
+                      <button className="btn ghost sm" onClick={() => printDoc(state, d)}>PDF</button>
+                    </div></td>
+                  </tr>))}</tbody>
+              </table></div>)}
           </div>
         </div>
       )}
@@ -199,27 +207,35 @@ function App() {
           return <span className="muted">Received {inr(paid)} · Balance {inr(bal)}</span>;
         }} />}
 
-      {tab === 'docs' && (
+      {(tab === 'quotation' || tab === 'invoice') && (
         <div className="col">
-          <div className="row">
-            <Button label="New quotation" variant="primary" onClick={() => newDoc('quotation')} />
-            <Button label="New invoice" onClick={() => newDoc('invoice')} />
+          <div className="page-head">
+            <div><h2>{tab === 'invoice' ? 'Invoice' : 'Quotation'}</h2><p>{tab === 'invoice' ? 'Tax Invoice aur Bill of Supply, paid aur balance ke saath.' : 'Client ko bhejne wali quotation, validity ke saath.'}</p></div>
+            <button className="btn" onClick={() => newDoc(tab)}>New {tab}</button>
           </div>
-          <div className="card">
-            <h2>Documents</h2>
-            {state.docs.length === 0 ? <div className="empty">Koi document nahi hai.</div> : state.docs.map(d => (
-              <div className="item" key={d.id}>
-                <div><b>{d.number}</b> <span className="badge">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span>
-                  <div className="muted">{state.clients.find(c => c.id === d.clientId)?.name || 'No client'} · {d.date} · Balance {inr(Math.max(0, totals(d).balance))}</div></div>
-                <div className="row"><b>{inr(totals(d).grand)}</b>
-                  <button className="btn ghost sm" onClick={() => setEditDoc(d.id)}>Edit</button>
-                  {d.type === 'quotation' && <button className="btn ghost sm" onClick={() => {
-                    const inv = {...d, id: uid(), type: 'invoice', number: 'INV-' + new Date().getFullYear() + '-' + String(state.docs.filter(x => x.type === 'invoice').length + 1).padStart(3, '0'), date: today()};
-                    set('docs', ds => [inv, ...ds]); setEditDoc(inv.id);
-                  }}>Make invoice</button>}
-                  <button className="btn sm" onClick={() => printDoc(state, d)}>Preview PDF</button>
-                </div>
-              </div>))}
+          <div className="card flush">
+            <div className="card-head"><h2>{tab === 'invoice' ? 'Invoices' : 'Quotations'} ({state.docs.filter(d => d.type === tab).length})</h2></div>
+            {state.docs.filter(d => d.type === tab).length === 0 ? <div className="empty">Koi {tab} nahi hai. New {tab} se shuru karo.</div> : (
+              <div className="table-wrap"><table>
+                <thead><tr><th>Number</th><th>Client</th><th>Date</th><th>Type</th><th className="right">Amount</th><th className="right">Balance</th><th className="right">Action</th></tr></thead>
+                <tbody>{state.docs.filter(d => d.type === tab).map(d => (
+                  <tr key={d.id}>
+                    <td><b>{d.number}</b></td>
+                    <td>{state.clients.find(c => c.id === d.clientId)?.name || 'No client'}</td>
+                    <td>{d.date}</td>
+                    <td><span className="badge">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
+                    <td className="right"><b>{inr(totals(d).grand)}</b></td>
+                    <td className="right">{inr(Math.max(0, totals(d).balance))}</td>
+                    <td className="right"><div className="row" style={{justifyContent: 'flex-end'}}>
+                      <button className="btn ghost sm" onClick={() => setEditDoc(d.id)}>Edit</button>
+                      {d.type === 'quotation' && <button className="btn ghost sm" onClick={() => {
+                        const inv = {...d, id: uid(), type: 'invoice', number: 'INV-' + new Date().getFullYear() + '-' + String(state.docs.filter(x => x.type === 'invoice').length + 1).padStart(3, '0'), date: today()};
+                        set('docs', ds => [inv, ...ds]); setEditDoc(inv.id); setTab('invoice');
+                      }}>Make invoice</button>}
+                      <button className="btn sm" onClick={() => printDoc(state, d)}>Preview PDF</button>
+                    </div></td>
+                  </tr>))}</tbody>
+              </table></div>)}
           </div>
 
           {doc && (
@@ -289,6 +305,8 @@ function App() {
       )}
 
       {tab === 'settings' && (
+        <div className="col">
+          <div className="page-head"><div><h2>Settings</h2><p>Branding aur payment details yahi se badlo.</p></div></div>
         <div className="grid2">
           <div className="card col">
             <h2>Branding</h2>
@@ -308,6 +326,7 @@ function App() {
             <p className="muted">Backend API: {API}</p>
           </div>
         </div>
+        </div>
       )}
       </main>
       </div>
@@ -320,6 +339,7 @@ function People({title, items, fields, statusField, statuses, onChange, extra}) 
   const [form, setForm] = useState(blank);
   return (
     <div className="col">
+      <div className="page-head"><div><h2>{title}</h2><p>{title === 'Leads' ? 'Naye enquiry yaha rakho, phir client banao.' : 'Client record, work stage aur balance yaha hai.'}</p></div></div>
       <div className="card col">
         <h2>Add {title.slice(0, -1).toLowerCase()}</h2>
         <div className="grid2">
@@ -329,25 +349,30 @@ function People({title, items, fields, statusField, statuses, onChange, extra}) 
               {statuses.map(s => <option key={s}>{s}</option>)}
             </select></label>
         </div>
-        <div><Button label={'Add ' + title.slice(0, -1).toLowerCase()} variant="primary" onClick={() => {
+        <div><button className="btn" onClick={() => {
           if (!form.name.trim()) return;
           onChange([{id: uid(), ...form}, ...items]); setForm(blank);
-        }} /></div>
+        }}>Add {title.slice(0, -1).toLowerCase()}</button></div>
       </div>
-      <div className="card">
-        <h2>{title} ({items.length})</h2>
-        {items.length === 0 ? <div className="empty">Abhi koi record nahi hai.</div> : items.map(p => (
-          <div className="item" key={p.id}>
-            <div><b>{p.name}</b> <span className="badge grey">{p[statusField]}</span>
-              <div className="muted">{fields.slice(1).map(f => p[f]).filter(Boolean).join(' · ')}</div></div>
-            <div className="row">
-              {extra && extra(p)}
-              <select style={{width: 'auto'}} value={p[statusField]} onChange={e => onChange(items.map(x => x.id === p.id ? {...x, [statusField]: e.target.value} : x))}>
-                {statuses.map(s => <option key={s}>{s}</option>)}
-              </select>
-              <button className="btn ghost sm" onClick={() => onChange(items.filter(x => x.id !== p.id))}>Delete</button>
-            </div>
-          </div>))}
+      <div className="card flush">
+        <div className="card-head"><h2>{title} ({items.length})</h2></div>
+        {items.length === 0 ? <div className="empty">Abhi koi record nahi hai.</div> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>Name</th><th>Details</th><th>{statusField[0].toUpperCase() + statusField.slice(1)}</th><th className="right">Action</th></tr></thead>
+            <tbody>{items.map(p => (
+              <tr key={p.id}>
+                <td><b>{p.name}</b></td>
+                <td className="muted">{fields.slice(1).map(f => p[f]).filter(Boolean).join(' · ') || '—'}</td>
+                <td><span className="badge grey">{p[statusField]}</span></td>
+                <td className="right"><div className="row" style={{justifyContent: 'flex-end'}}>
+                  {extra && extra(p)}
+                  <select style={{width: 'auto'}} value={p[statusField]} onChange={e => onChange(items.map(x => x.id === p.id ? {...x, [statusField]: e.target.value} : x))}>
+                    {statuses.map(s2 => <option key={s2}>{s2}</option>)}
+                  </select>
+                  <button className="btn ghost sm" onClick={() => onChange(items.filter(x => x.id !== p.id))}>Delete</button>
+                </div></td>
+              </tr>))}</tbody>
+          </table></div>)}
       </div>
     </div>
   );
