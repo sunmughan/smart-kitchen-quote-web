@@ -121,9 +121,16 @@ function App() {
         setUser(d.user || null); setAuth('in'); loadState();
       })
       .catch(() => setAuth('out'));
-    fetch(API + '/auth/setup-status', {credentials: 'include'})
-      .then(r => r.json()).then(d => setSetupRequired(!!d.setupRequired)).catch(() => {});
   }, []);
+  // Logout ya session khatam hone par setup status backend se fresh lo.
+  // Admin ban chuka ho to setupRequired false rahega, Create admin login nahi aayega.
+  useEffect(() => {
+    if (auth !== 'out') return;
+    let live = true;
+    fetch(API + '/auth/setup-status', {credentials: 'include'})
+      .then(r => r.json()).then(d => { if (live) setSetupRequired(!!d.setupRequired); }).catch(() => {});
+    return () => { live = false; };
+  }, [auth]);
   useEffect(() => {
     if (auth !== 'in' || !loaded) return;
     if (first.current) { first.current = false; return; }
@@ -143,6 +150,7 @@ function App() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setLoginError(d.error || 'Login nahi hua. Username password check karo.'); return; }
       setUser(d.user || {username: login.username});
+      setSetupRequired(false);
       setLogin({username: '', password: ''});
       setAuth('in'); loadState();
     } catch {
@@ -151,6 +159,9 @@ function App() {
   };
   const signOut = async () => {
     await fetch(API + '/auth/logout', {method: 'POST', credentials: 'include'}).catch(() => {});
+    // Admin maujood hai isliye logout ke turant baad Sign in hi aayega.
+    // Upar wala effect backend se setup status fresh confirm bhi kar lega.
+    setSetupRequired(false);
     setAuth('out'); setUser(null); setLoaded(false); setState(seed); setTab('home');
   };
 
