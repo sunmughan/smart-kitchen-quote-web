@@ -36,6 +36,8 @@ main{padding:var(--s3);min-width:0;overflow-y:auto}
 .stat{font-size:24px;font-weight:600;margin:0;font-variant-numeric:tabular-nums}
 .muted{color:var(--muted);font-size:13px}
 .row{display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center}
+.home-actions{flex-wrap:nowrap}
+.home-actions .btn{white-space:nowrap;min-height:40px}
 .col{display:flex;flex-direction:column;gap:var(--s2)}
 .col8{display:flex;flex-direction:column;gap:var(--s1)}
 label.f{display:flex;flex-direction:column;gap:var(--s1);font-size:13px;font-weight:600;color:var(--ink)}
@@ -81,6 +83,8 @@ main{padding:var(--s2)}
 .brand p{display:none}
 .topbar .btn{display:none}
 .page-head h2{font-size:20px}
+.home-actions{width:100%}
+.home-actions .btn{flex:1 1 0;padding:var(--s1);font-size:13px}
 .grid{gap:var(--s1)}
 .stat{font-size:20px}
 .grid2{grid-template-columns:1fr}

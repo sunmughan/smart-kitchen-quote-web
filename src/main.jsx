@@ -266,7 +266,7 @@ function App() {
         <div className="col">
           <div className="page-head">
             <div><h2>Home</h2><p>Leads, clients, quotations aur invoices ka saaf hisaab.</p></div>
-            <div className="row">
+            <div className="row home-actions">
               <button className="btn" onClick={() => newDoc('quotation')}>New quotation</button>
               <button className="btn ghost" onClick={() => newDoc('invoice')}>New invoice</button>
               <button className="btn ghost" onClick={() => setTab('leads')}>Add lead</button>
@@ -435,7 +435,6 @@ function App() {
             {[['upi', 'UPI id'], ['bank', 'Bank name'], ['holder', 'Account holder'], ['ifsc', 'IFSC'], ['account', 'Account number']].map(([k, label]) =>
               <F key={k} label={label} value={state.pay[k]} onChange={e => set('pay', {...state.pay, [k]: e.target.value})} />)}
             <p className="muted">Amount Rs 1,00,000 se upar hoga to bank details PDF me auto aayegi, neeche sirf QR.</p>
-            <p className="muted">Backend API: {API}</p>
           </div>
         </div>
         </div>
