@@ -239,12 +239,12 @@ function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <button className="burger" type="button" aria-label="Menu kholo" onClick={() => setMenuOpen(true)}>☰</button>
         <div className="brand">
           <div className="logo" style={{background: state.biz.colour}}>{state.biz.logo ? <img src={state.biz.logo} alt="" /> : (state.biz.name || 'S')[0]}</div>
           <div><h1>{state.biz.name}</h1><p>Smart Kitchen Studio</p></div>
         </div>
         <button className="btn" onClick={() => newDoc('quotation')}>+ New quotation</button>
+        <button className="burger" type="button" aria-label="Menu kholo" onClick={() => setMenuOpen(true)}>☰</button>
       </header>
 
       <div className="layout">
