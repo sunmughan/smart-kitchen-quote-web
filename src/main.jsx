@@ -9,6 +9,16 @@ import {Heading} from '@astryxdesign/core/Heading';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || 'https://test.codeair.tech/smart-kitchen-api';
+// Android Chrome cross site cookie block kar sakta hai, isliye session token
+// first party storage me bhi rehta hai aur Bearer header se jaata hai.
+// Data local save nahi hota, data sirf backend database me rehta hai.
+const TOKEN_KEY = 'sk_session_token';
+const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
+const setToken = t => { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch {} };
+const apiFetch = (path, opts = {}) => fetch(API + path, {
+  ...opts, credentials: 'include',
+  headers: {...(opts.headers || {}), ...(getToken() ? {Authorization: 'Bearer ' + getToken()} : {})},
+});
 const uid = () => Math.random().toString(36).slice(2, 9);
 const inr = n => 'Rs ' + Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits: 0});
 const today = () => new Date().toISOString().slice(0, 10);
@@ -101,33 +111,44 @@ function App() {
   const [loginError, setLoginError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const first = useRef(true);
 
   // Secured auth: login bina app open nahi hota. Session backend database me hai,
   // browser me sirf httpOnly cookie jaati hai. Data bhi backend database se hi aata hai.
   const loadState = async () => {
-    const r = await fetch(API + '/state', {credentials: 'include'});
-    if (r.status === 401) { setAuth('out'); return; }
+    const r = await apiFetch('/state');
+    if (r.status === 401) { setToken(''); setAuth('out'); return; }
     const d = await r.json().catch(() => ({}));
     if (d && d.state) setState({...seed, ...d.state});
     first.current = true;
     setLoaded(true);
   };
   useEffect(() => {
-    fetch(API + '/auth/me', {credentials: 'include'})
-      .then(async r => {
-        if (!r.ok) { setAuth('out'); return; }
+    let live = true;
+    const check = async (tries) => {
+      try {
+        const r = await apiFetch('/auth/me');
+        if (!live) return;
+        if (r.status === 401) { setToken(''); setAuth('out'); return; }
+        if (!r.ok) throw new Error('me ' + r.status);
         const d = await r.json().catch(() => ({}));
         setUser(d.user || null); setAuth('in'); loadState();
-      })
-      .catch(() => setAuth('out'));
+      } catch {
+        // Network atke to login screen mat dikhao, session check dobara karo.
+        if (live && tries > 0) setTimeout(() => check(tries - 1), 2000);
+        else if (live) setAuth('error');
+      }
+    };
+    check(3);
+    return () => { live = false; };
   }, []);
   // Logout ya session khatam hone par setup status backend se fresh lo.
   // Admin ban chuka ho to setupRequired false rahega, Create admin login nahi aayega.
   useEffect(() => {
     if (auth !== 'out') return;
     let live = true;
-    fetch(API + '/auth/setup-status', {credentials: 'include'})
+    apiFetch('/auth/setup-status')
       .then(r => r.json()).then(d => { if (live) setSetupRequired(!!d.setupRequired); }).catch(() => {});
     return () => { live = false; };
   }, [auth]);
@@ -135,8 +156,8 @@ function App() {
     if (auth !== 'in' || !loaded) return;
     if (first.current) { first.current = false; return; }
     const id = setTimeout(() => {
-      fetch(API + '/state', {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({state})})
-        .then(r => { if (r.status === 401) { setAuth('out'); setLoaded(false); } })
+      apiFetch('/state', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({state})})
+        .then(r => { if (r.status === 401) { setToken(''); setAuth('out'); setLoaded(false); } })
         .catch(() => {});
     }, 800);
     return () => clearTimeout(id);
@@ -146,9 +167,10 @@ function App() {
     e.preventDefault();
     setSigningIn(true); setLoginError('');
     try {
-      const r = await fetch(API + (setupRequired ? '/auth/setup' : '/auth/login'), {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(login)});
+      const r = await apiFetch(setupRequired ? '/auth/setup' : '/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(login)});
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setLoginError(d.error || 'Login nahi hua. Username password check karo.'); return; }
+      if (d.token) setToken(d.token);
       setUser(d.user || {username: login.username});
       setSetupRequired(false);
       setLogin({username: '', password: ''});
@@ -158,7 +180,9 @@ function App() {
     } finally { setSigningIn(false); }
   };
   const signOut = async () => {
-    await fetch(API + '/auth/logout', {method: 'POST', credentials: 'include'}).catch(() => {});
+    // Logout sirf isi browser ka session khatam karega, phone aur dusra browser safe rahega.
+    await apiFetch('/auth/logout', {method: 'POST'}).catch(() => {});
+    setToken(''); setMenuOpen(false);
     // Admin maujood hai isliye logout ke turant baad Sign in hi aayega.
     // Upar wala effect backend se setup status fresh confirm bhi kar lega.
     setSetupRequired(false);
@@ -189,7 +213,12 @@ function App() {
             <div><h1>Smart Kitchen Studio</h1><p>Quotation and invoice studio</p></div>
           </div>
           <h2>{setupRequired ? 'Create admin login' : 'Sign in'}</h2>
-          {auth === 'checking' ? <p className="muted">Session check ho raha hai.</p> : (
+          {auth === 'checking' ? <p className="muted">Session check ho raha hai.</p> : auth === 'error' ? (
+            <>
+              <p className="muted">Backend se connect nahi ho raha. Login screen ka matlab ye nahi ki session khatam ho gaya.</p>
+              <button className="btn login-btn" type="button" onClick={() => window.location.reload()}>Dobara try karo</button>
+            </>
+          ) : (
             <>
               {setupRequired ? <p className="muted">Pehli baar setup hai. Apna login email aur password yahi set karo, phir app khulega.</p> : null}
               <label className="f">Email
@@ -210,6 +239,7 @@ function App() {
   return (
     <div className="shell">
       <header className="topbar">
+        <button className="burger" type="button" aria-label="Menu kholo" onClick={() => setMenuOpen(true)}>☰</button>
         <div className="brand">
           <div className="logo" style={{background: state.biz.colour}}>{state.biz.logo ? <img src={state.biz.logo} alt="" /> : (state.biz.name || 'S')[0]}</div>
           <div><h1>{state.biz.name}</h1><p>Smart Kitchen Studio</p></div>
@@ -218,10 +248,14 @@ function App() {
       </header>
 
       <div className="layout">
-      <nav className="menu" aria-label="Main menu">
-        <div className="menu-title">Menu</div>
+      {menuOpen ? <div className="drawer-overlay" onClick={() => setMenuOpen(false)} /> : null}
+      <nav className={'menu' + (menuOpen ? ' open' : '')} aria-label="Main menu">
+        <div className="menu-head">
+          <div className="menu-title">Menu</div>
+          <button className="drawer-close" type="button" aria-label="Menu band karo" onClick={() => setMenuOpen(false)}>✕</button>
+        </div>
         {[['home', '⌂', 'Home'], ['leads', '◎', 'Leads'], ['clients', '◉', 'Clients'], ['quotation', '▤', 'Quotation'], ['invoice', '▦', 'Invoice'], ['settings', '⚙', 'Settings']].map(([k, icon, label]) =>
-          <button key={k} className={'menu-item' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}><span className="mi">{icon}</span>{label}</button>)}
+          <button key={k} className={'menu-item' + (tab === k ? ' on' : '')} onClick={() => { setTab(k); setMenuOpen(false); }}><span className="mi">{icon}</span>{label}</button>)}
         <div className="menu-spacer" />
         {user ? <div className="menu-user">{user.username}</div> : null}
         <button className="menu-item" onClick={signOut}><span className="mi">⏻</span>Logout</button>

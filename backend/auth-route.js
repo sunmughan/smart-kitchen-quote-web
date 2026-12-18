@@ -51,10 +51,17 @@ function cookieValue(req) {
   }
   return '';
 }
+// Android Chrome cross site cookie block kar sakta hai, isliye wahi session
+// token Bearer header se bhi chalta hai. Database me sirf hash rehta hai.
+function requestToken(req) {
+  const h = req.headers.authorization || '';
+  if (h.startsWith('Bearer ')) return h.slice(7).trim();
+  return cookieValue(req);
+}
 function setCookie(res, token, maxAgeSeconds) {
   res.setHeader('Set-Cookie',
     COOKIE + '=' + encodeURIComponent(token) +
-    '; Path=/smart-kitchen-api; HttpOnly; Secure; SameSite=None; Max-Age=' + maxAgeSeconds);
+    '; Path=/smart-kitchen-api; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=' + maxAgeSeconds);
 }
 
 export async function seedAdmin(db) {
@@ -73,6 +80,7 @@ async function startSession(db, res, user) {
   await db.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
     [tokenHash(token), user.id, expires]);
   setCookie(res, token, DAYS * 24 * 60 * 60);
+  return token;
 }
 
 export function registerAuthRoutes(app, db) {
@@ -102,8 +110,8 @@ export function registerAuthRoutes(app, db) {
       const [ins] = await db.query('INSERT INTO users (username, password_hash) VALUES (?, ?)',
         [username, hashPassword(password)]);
       const user = {id: ins.insertId, username};
-      await startSession(db, res, user);
-      res.json({ok: true, user});
+      const token = await startSession(db, res, user);
+      res.json({ok: true, user, token});
     } catch (e) {
       res.status(500).json({ok: false, error: 'Setup fail ho gaya.'});
     }
@@ -126,12 +134,8 @@ export function registerAuthRoutes(app, db) {
         return res.status(401).json({ok: false, error: 'Username ya password galat hai.'});
       }
       attempts.delete(key);
-      const token = crypto.randomBytes(32).toString('hex');
-      const expires = new Date(now + DAYS * 24 * 60 * 60 * 1000);
-      await db.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
-        [tokenHash(token), user.id, expires]);
-      setCookie(res, token, DAYS * 24 * 60 * 60);
-      res.json({ok: true, user: {id: user.id, username: user.username}});
+      const token = await startSession(db, res, user);
+      res.json({ok: true, user: {id: user.id, username: user.username}, token});
     } catch (e) {
       res.status(500).json({ok: false, error: 'Login fail ho gaya.'});
     }
@@ -143,7 +147,8 @@ export function registerAuthRoutes(app, db) {
 
   app.post('/auth/logout', async (req, res) => {
     try {
-      const token = cookieValue(req);
+      // Sirf isi browser ka session delete hoga, dusre browser aur phone ka nahi.
+      const token = requestToken(req);
       if (token) await db.query('DELETE FROM sessions WHERE token_hash = ?', [tokenHash(token)]);
     } catch {}
     setCookie(res, '', 0);
@@ -154,7 +159,7 @@ export function registerAuthRoutes(app, db) {
 export function requireAuth(db) {
   return async (req, res, next) => {
     try {
-      const token = cookieValue(req);
+      const token = requestToken(req);
       if (!token) return res.status(401).json({ok: false, error: 'Login required'});
       const [rows] = await db.query(
         `SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
