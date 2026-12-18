@@ -5,6 +5,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Inter,sans-s
 .shell{display:flex;flex-direction:column;height:100vh}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:var(--s1) var(--s3);background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:var(--s2)}
+.brand-btn{border:0;background:transparent;padding:0;cursor:pointer;font:inherit;color:inherit;text-align:left}
 .logo{width:40px;height:40px;border-radius:8px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;overflow:hidden}
 .logo img{width:100%;height:100%;object-fit:cover}
 .brand h1{font-size:16px;margin:0;line-height:1.2;font-weight:600}
@@ -99,3 +100,12 @@ main{padding:var(--s2)}
 .login-card h2{margin:0;font-size:24px;font-weight:600}
 .login-btn{width:100%}
 .login-error{margin:0;color:#b42318;font-size:13px}
+/* Settings Save bar: Settings ke aakhir me hai, upar page head me bhi Save
+   button hai. Chipka nahi hai isliye content kabhi dhakta nahi. */
+.save-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);background:#fff;border:1px solid var(--line);border-radius:8px;padding:var(--s2)}
+.save-bar p{margin:0}
+.save-btn{min-height:48px;padding:var(--s1) var(--s3);font-size:15px;flex:none}
+.save-btn:disabled{opacity:.6;cursor:wait}
+.save-msg{font-size:14px;font-weight:600}
+.save-msg.ok{color:var(--green-dark)}
+.save-msg.err{color:#b42318}

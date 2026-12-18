@@ -112,6 +112,8 @@ function App() {
   const [signingIn, setSigningIn] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState(null);
   const first = useRef(true);
 
   // Secured auth: login bina app open nahi hota. Session backend database me hai,
@@ -190,6 +192,23 @@ function App() {
   };
 
   const set = (k, v) => setState(s => ({...s, [k]: typeof v === 'function' ? v(s[k]) : v}));
+  // Settings ka Save button: Branding aur Payment dono ek dabane par
+  // backend database me save hote hain. Success tabhi dikhta hai jab
+  // backend sach me save kar de, fail ho to exact error dikhta hai.
+  const saveSettings = async () => {
+    setSaving(true); setSaveMsg(null);
+    try {
+      const r = await apiFetch('/state', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({state})});
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401) { setToken(''); setAuth('out'); setLoaded(false); return; }
+      if (!r.ok) { setSaveMsg({ok: false, text: 'Save nahi hua: ' + (d.error || ('backend ne ' + r.status + ' diya'))}); return; }
+      setSaveMsg({ok: true, text: 'Settings save ho gayi.'});
+    } catch {
+      setSaveMsg({ok: false, text: 'Save nahi hua: backend se connect nahi hua. Dobara try karo.'});
+    } finally { setSaving(false); }
+  };
+  const setBiz = v => { setSaveMsg(null); set('biz', v); };
+  const setPay = v => { setSaveMsg(null); set('pay', v); };
   const pending = useMemo(() => state.docs.filter(d => d.type === 'invoice').reduce((s, d) => s + Math.max(0, totals(d).balance), 0), [state.docs]);
   const quoted = useMemo(() => state.docs.filter(d => d.type === 'quotation').reduce((s, d) => s + totals(d).grand, 0), [state.docs]);
 
@@ -239,10 +258,10 @@ function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="brand">
+        <button className="brand brand-btn" type="button" aria-label="Home dashboard kholo" onClick={() => { setTab('home'); setMenuOpen(false); }}>
           <div className="logo" style={{background: state.biz.colour}}>{state.biz.logo ? <img src={state.biz.logo} alt="" /> : (state.biz.name || 'S')[0]}</div>
           <div><h1>{state.biz.name}</h1><p>Smart Kitchen Studio</p></div>
-        </div>
+        </button>
         <button className="btn" onClick={() => newDoc('quotation')}>+ New quotation</button>
         <button className="burger" type="button" aria-label="Menu kholo" onClick={() => setMenuOpen(true)}>☰</button>
       </header>
@@ -418,25 +437,30 @@ function App() {
 
       {tab === 'settings' && (
         <div className="col">
-          <div className="page-head"><div><h2>Settings</h2><p>Branding aur payment details yahi se badlo.</p></div></div>
+          <div className="page-head"><div><h2>Settings</h2><p>Branding aur payment details yahi se badlo, phir Save dabao.</p></div>
+            <button className="btn save-btn" type="button" onClick={saveSettings} disabled={saving}>{saving ? 'Saving' : 'Save settings'}</button></div>
         <div className="grid2">
           <div className="card col">
             <h2>Branding</h2>
             {['name', 'tagline', 'phone', 'email', 'address', 'gstin'].map(k =>
-              <F key={k} label={k[0].toUpperCase() + k.slice(1)} value={state.biz[k]} onChange={e => set('biz', {...state.biz, [k]: e.target.value})} />)}
-            <F label="Brand colour" type="color" value={state.biz.colour} onChange={e => set('biz', {...state.biz, colour: e.target.value})} />
-            <Upload label="Logo" value={state.biz.logo} onChange={v => set('biz', {...state.biz, logo: v})} />
-            <Upload label="Signature" value={state.biz.sign} onChange={v => set('biz', {...state.biz, sign: v})} />
-            <Upload label="Seal, white background" value={state.biz.seal} onChange={v => set('biz', {...state.biz, seal: v})} />
+              <F key={k} label={k[0].toUpperCase() + k.slice(1)} value={state.biz[k]} onChange={e => setBiz({...state.biz, [k]: e.target.value})} />)}
+            <F label="Brand colour" type="color" value={state.biz.colour} onChange={e => setBiz({...state.biz, colour: e.target.value})} />
+            <Upload label="Logo" value={state.biz.logo} onChange={v => setBiz({...state.biz, logo: v})} />
+            <Upload label="Signature" value={state.biz.sign} onChange={v => setBiz({...state.biz, sign: v})} />
+            <Upload label="Seal, white background" value={state.biz.seal} onChange={v => setBiz({...state.biz, seal: v})} />
           </div>
           <div className="card col">
             <h2>Payment</h2>
-            <Upload label="Payment QR, scan to pay" value={state.pay.qr} onChange={v => set('pay', {...state.pay, qr: v})} />
+            <Upload label="Payment QR, scan to pay" value={state.pay.qr} onChange={v => setPay({...state.pay, qr: v})} />
             {[['upi', 'UPI id'], ['bank', 'Bank name'], ['holder', 'Account holder'], ['ifsc', 'IFSC'], ['account', 'Account number']].map(([k, label]) =>
-              <F key={k} label={label} value={state.pay[k]} onChange={e => set('pay', {...state.pay, [k]: e.target.value})} />)}
+              <F key={k} label={label} value={state.pay[k]} onChange={e => setPay({...state.pay, [k]: e.target.value})} />)}
             <p className="muted">Amount Rs 1,00,000 se upar hoga to bank details PDF me auto aayegi, neeche sirf QR.</p>
           </div>
         </div>
+          <div className="save-bar">
+            {saveMsg ? <p className={'save-msg ' + (saveMsg.ok ? 'ok' : 'err')} role="status">{saveMsg.text}</p> : <p className="muted">Badlaav ke baad Save dabao, data database me save hoga.</p>}
+            <button className="btn save-btn" type="button" onClick={saveSettings} disabled={saving}>{saving ? 'Saving' : 'Save settings'}</button>
+          </div>
         </div>
       )}
       </main>
