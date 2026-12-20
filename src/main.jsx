@@ -213,9 +213,8 @@ function App() {
   const [state, setState] = useState(seed);
   const [tab, setTab] = useState('home');
   const [loaded, setLoaded] = useState(false);
-  const [editDoc, setEditDoc] = useState(null);
   const [draft, setDraft] = useState(null);
-  const formRef = useRef(null);
+  const [draftIsNew, setDraftIsNew] = useState(false);
   const [auth, setAuth] = useState('checking');
   const [user, setUser] = useState(null);
   const [login, setLogin] = useState({username: '', password: ''});
@@ -300,7 +299,7 @@ function App() {
     // Admin maujood hai isliye logout ke turant baad Sign in hi aayega.
     // Upar wala effect backend se setup status fresh confirm bhi kar lega.
     setSetupRequired(false);
-    setAuth('out'); setUser(null); setLoaded(false); setState(seed); setTab('home');
+    setAuth('out'); setUser(null); setLoaded(false); setState(seed); setTab('home'); setDraft(null);
   };
 
   const set = (k, v) => setState(s => ({...s, [k]: typeof v === 'function' ? v(s[k]) : v}));
@@ -332,19 +331,21 @@ function App() {
       date: today(), validity: '', clientId: '', customerName: '', customerPhone: '', customerAddress: '', customerGstin: '', gst: true, gstRate: 18, discount: 0, paid: 0,
       stages: '10% booking\n50% material order\n30% delivery\n10% handover', terms: 'Final billing on actual site measurement.\nScope outside this document needs written approval first.',
       items: [{name: '', spec: '', qty: 1, unit: 'pcs', rate: 0}]});
-    setEditDoc(null); setShowExisting(false); setTab(type);
+    setDraftIsNew(true); setShowExisting(false); setTab(type);
   };
+  // Form hamesha alag page par khulta hai, list ke neeche kabhi nahi.
+  // Edit bhi draft copy par hota hai: Save par list me save, Cancel par
+  // bina badlaav list par wapas.
+  const openDoc = d => { setDraft(JSON.parse(JSON.stringify(d))); setDraftIsNew(false); setShowExisting(false); setTab(d.type); };
   const saveDraft = () => {
     if (!draft) return;
-    set('docs', d => [draft, ...d]); setEditDoc(draft.id); setDraft(null);
+    set('docs', ds => draftIsNew ? [draft, ...ds] : ds.map(d => d.id === draft.id ? draft : d));
+    setDraft(null); setDraftIsNew(false);
   };
-  const doc = draft || state.docs.find(d => d.id === editDoc);
-  const updDoc = patch => draft
-    ? setDraft(d => ({...d, ...patch}))
-    : set('docs', ds => ds.map(d => d.id === editDoc ? {...d, ...patch} : d));
-  useEffect(() => {
-    if (doc && formRef.current) formRef.current.scrollIntoView({behavior: 'smooth', block: 'start'});
-  }, [draft?.id, editDoc]);
+  const closeDraft = () => { setDraft(null); setDraftIsNew(false); setShowExisting(false); };
+  const doc = draft;
+  const updDoc = patch => setDraft(d => ({...d, ...patch}));
+  useEffect(() => { if (draft) window.scrollTo(0, 0); }, [draft?.id]);
 
   if (auth !== 'in') {
     return (
@@ -381,7 +382,7 @@ function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <button className="brand brand-btn" type="button" aria-label="Home dashboard kholo" onClick={() => { setTab('home'); setMenuOpen(false); }}>
+        <button className="brand brand-btn" type="button" aria-label="Home dashboard kholo" onClick={() => { setTab('home'); setDraft(null); setMenuOpen(false); }}>
           <div className="logo" style={{background: state.biz.colour}}>{state.biz.logo ? <img src={state.biz.logo} alt="" /> : (state.biz.name || 'S')[0]}</div>
           <div><h1>{state.biz.name}</h1><p>Smart Kitchen Studio</p></div>
         </button>
@@ -397,7 +398,7 @@ function App() {
           <button className="drawer-close" type="button" aria-label="Menu band karo" onClick={() => setMenuOpen(false)}>✕</button>
         </div>
         {[['home', '⌂', 'Home'], ['leads', '◎', 'Leads'], ['clients', '◉', 'Clients'], ['quotation', '▤', 'Quotation'], ['invoice', '▦', 'Invoice'], ['settings', '⚙', 'Settings']].map(([k, icon, label]) =>
-          <button key={k} className={'menu-item' + (tab === k ? ' on' : '')} onClick={() => { setTab(k); setDraft(null); setEditDoc(null); setMenuOpen(false); }}><span className="mi">{icon}</span>{label}</button>)}
+          <button key={k} className={'menu-item' + (tab === k ? ' on' : '')} onClick={() => { setTab(k); setDraft(null); setMenuOpen(false); }}><span className="mi">{icon}</span>{label}</button>)}
         <div className="menu-spacer" />
         {user ? <div className="menu-user">{user.username}</div> : null}
         <button className="menu-item" onClick={signOut}><span className="mi">⏻</span>Logout</button>
@@ -434,7 +435,7 @@ function App() {
                     <td data-label="Amount" className="right"><b>{inr(totals(d).grand)}</b></td>
                     <td data-label="Balance" className="right">{inr(Math.max(0, totals(d).balance))}</td>
                     <td data-label="Action" className="right"><div className="row doc-actions" style={{justifyContent: 'flex-end'}}>
-                      <button className="btn ghost sm" onClick={() => {setDraft(null); setEditDoc(d.id); setTab(d.type);}}>Open</button>
+                      <button className="btn ghost sm" onClick={() => openDoc(d)}>Open</button>
                       <button className="btn ghost sm" onClick={() => printDoc(state, d)}>View</button>
                     </div></td>
                   </tr>))}</tbody>
@@ -461,7 +462,7 @@ function App() {
           return <span className="muted">Received {inr(paid)} · Balance {inr(bal)}</span>;
         }} />}
 
-      {(tab === 'quotation' || tab === 'invoice') && (
+      {(tab === 'quotation' || tab === 'invoice') && !doc && (
         <div className="col">
           <div className="page-head">
             <div><h2>{tab === 'invoice' ? 'Invoice' : 'Quotation'}</h2><p>{tab === 'invoice' ? 'Tax Invoice aur Bill of Supply, paid aur balance ke saath.' : 'Client ko bhejne wali quotation, validity ke saath.'}</p></div>
@@ -481,23 +482,26 @@ function App() {
                     <td data-label="Amount" className="right"><b>{inr(totals(d).grand)}</b></td>
                     <td data-label="Balance" className="right">{inr(Math.max(0, totals(d).balance))}</td>
                     <td data-label="Action" className="right"><div className="row doc-actions" style={{justifyContent: 'flex-end'}}>
-                      <button className="btn ghost sm" onClick={() => {setDraft(null); setEditDoc(d.id);}}>Edit</button>
+                      <button className="btn ghost sm" onClick={() => openDoc(d)}>Edit</button>
                       {d.type === 'quotation' && <button className="btn ghost sm" onClick={() => {
-                        const inv = {...d, id: uid(), type: 'invoice', number: 'INV-' + new Date().getFullYear() + '-' + String(state.docs.filter(x => x.type === 'invoice').length + 1).padStart(3, '0'), date: today()};
-                        set('docs', ds => [inv, ...ds]); setDraft(null); setEditDoc(inv.id); setTab('invoice');
+                        const inv = {...JSON.parse(JSON.stringify(d)), id: uid(), type: 'invoice', number: 'INV-' + new Date().getFullYear() + '-' + String(state.docs.filter(x => x.type === 'invoice').length + 1).padStart(3, '0'), date: today()};
+                        setDraft(inv); setDraftIsNew(true); setShowExisting(false); setTab('invoice');
                       }}>Make invoice</button>}
                       <button className="btn sm" onClick={() => printDoc(state, d)}>View</button>
                     </div></td>
                   </tr>))}</tbody>
               </table></div>)}
           </div>
+        </div>
+      )}
 
-          {doc && (
-            <div className="card col" ref={formRef}>
-              <div className="row" style={{justifyContent: 'space-between'}}>
-                <Heading level={2}>{doc.number}</Heading>
-                <span className="muted">'QR aur bank details PDF me dikhegi'</span>
-              </div>
+      {(tab === 'quotation' || tab === 'invoice') && doc && (
+        <div className="col">
+          <div className="page-head">
+            <div><h2>{draftIsNew ? 'New ' + doc.type : 'Edit ' + doc.type}</h2><p>{doc.number} · QR aur bank details PDF me dikhegi.</p></div>
+            <button className="btn ghost" type="button" onClick={closeDraft}>Back</button>
+          </div>
+            <div className="card col">
               <div className="grid2">
                 <div className="cust-wrap">
                   <label className="f">Customer name
@@ -588,14 +592,13 @@ function App() {
                   <div className="muted" style={{marginTop: 8}}>{words(totals(doc).grand)}</div>
                 </div>
                 <div className="row">
-                  {draft ? <button className="btn" onClick={saveDraft}>Save</button> : null}
-                  {draft ? <button className="btn ghost" onClick={() => setDraft(null)}>Cancel</button> : null}
+                  <button className="btn" onClick={saveDraft}>Save</button>
+                  <button className="btn ghost" onClick={closeDraft}>Cancel</button>
                   <button className="btn brand" onClick={() => printDoc(state, doc)}>Share PDF</button>
-                  {!draft ? <button className="btn ghost" onClick={() => {set('docs', ds => ds.filter(d => d.id !== doc.id)); setEditDoc(null);}}>Delete</button> : null}
+                  {!draftIsNew ? <button className="btn ghost" onClick={() => {set('docs', ds => ds.filter(d => d.id !== doc.id)); closeDraft();}}>Delete</button> : null}
                 </div>
               </div>
             </div>
-          )}
         </div>
       )}
 
