@@ -45,6 +45,7 @@ label.f{display:flex;flex-direction:column;gap:var(--s1);font-size:13px;font-wei
 input,select,textarea{padding:var(--s1);border:1px solid #babec5;border-radius:4px;font:inherit;font-size:14px;background:#fff;width:100%;color:var(--ink)}
 input:focus,select:focus,textarea:focus{outline:2px solid #c7e8c2;border-color:var(--green)}
 textarea{min-height:64px}
+textarea.auto-text{overflow:hidden;resize:none;line-height:1.5}
 .btn{padding:var(--s1) var(--s2);border-radius:4px;border:1px solid var(--green);background:var(--green);color:#fff;font-weight:600;cursor:pointer;font-size:14px;min-height:40px}
 .btn:hover{background:var(--green-dark)}
 .btn.ghost{background:#fff;color:var(--ink);border-color:#babec5}

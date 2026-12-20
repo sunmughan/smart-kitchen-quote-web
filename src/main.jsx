@@ -67,6 +67,16 @@ function words(n) {
 function F({label, ...p}) {
   return <label className="f">{label}<input {...p} /></label>;
 }
+// Box hamesha poore content jitna bada rahega, kuch kata nahi dikhega.
+function AutoTextarea({value, onChange}) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 2 + 'px';
+  }, [value]);
+  return <textarea ref={ref} className="auto-text" value={value} onChange={onChange} />;
+}
 function Upload({label, value, onChange}) {
   return (
     <div className="col8">
@@ -201,7 +211,7 @@ ${doc.stages || doc.terms ? `<div class="notes">
   ${biz.seal ? `<img class="sign" src="${esc(biz.seal)}">` : ''}
   <div class="signline">Authorised signatory</div></div>
 </div>
-<div class="foot">${esc(biz.name)} · Mobile: ${val(biz.phone)}${biz.email ? ' · ' + esc(biz.email) : ''}</div>
+<div class="foot">Thank you for your business.</div>
 </div></div>
 <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`;
   const w = window.open('', '_blank');
@@ -573,12 +583,10 @@ function App() {
               </div>
               <div className="row">
                 <button className="btn ghost" onClick={() => updDoc({items: [...doc.items, {name: '', spec: '', qty: 1, unit: 'pcs', rate: 0}]})}>Add item</button>
-                {['Wall unit', 'Tall unit', 'Loft', 'Countertop', 'Accessories', 'Installation'].map(n =>
-                  <button key={n} className="btn ghost sm" onClick={() => updDoc({items: [...doc.items, {name: n, spec: '', qty: 1, unit: 'rft', rate: 0}]})}>{n}</button>)}
               </div>
               <div className="grid2">
-                <label className="f">Payment stages<textarea value={doc.stages} onChange={e => updDoc({stages: e.target.value})} /></label>
-                <label className="f">Terms<textarea value={doc.terms} onChange={e => updDoc({terms: e.target.value})} /></label>
+                <label className="f">Payment stages<AutoTextarea value={doc.stages} onChange={e => updDoc({stages: e.target.value})} /></label>
+                <label className="f">Terms<AutoTextarea value={doc.terms} onChange={e => updDoc({terms: e.target.value})} /></label>
               </div>
               <div className="row" style={{justifyContent: 'space-between'}}>
                 <div className="totals-box">
