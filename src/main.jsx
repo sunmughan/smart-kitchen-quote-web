@@ -22,6 +22,19 @@ const apiFetch = (path, opts = {}) => fetch(API + path, {
 const uid = () => Math.random().toString(36).slice(2, 9);
 const inr = n => 'Rs ' + Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits: 0});
 const today = () => new Date().toISOString().slice(0, 10);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Customer naam document par khud likha ja sakta hai. Saved client chuna ho
+// to uski detail aati hai, lekin likha hua naam hamesha upar rahega.
+// Purane document me ye field nahi hain, wahan saved client hi chalega.
+function customerOf(state, doc) {
+  const c = state.clients.find(x => x.id === doc.clientId) || {};
+  return {
+    name: (doc.customerName || '').trim() || c.name || '',
+    phone: (doc.customerPhone || '').trim() || c.phone || '',
+    address: (doc.customerAddress || '').trim() || c.site || c.address || '',
+    gstin: (doc.customerGstin || '').trim() || c.gstin || '',
+  };
+}
 
 const seed = {
   biz: {name: 'Smart Kitchen Studio', tagline: 'Modular kitchens, designed and built', phone: '', email: '', address: '', gstin: '', colour: '#b54708', logo: '', sign: '', seal: ''},
@@ -69,34 +82,114 @@ function Upload({label, value, onChange}) {
 
 function printDoc(state, doc) {
   const {biz, pay} = state;
-  const client = state.clients.find(c => c.id === doc.clientId) || {};
+  const client = customerOf(state, doc);
   const t = totals(doc);
   const title = doc.type === 'invoice' ? (doc.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation';
+  const colour = /^#[0-9a-fA-F]{3,8}$/.test(biz.colour || '') ? biz.colour : '#b54708';
   const showBank = t.grand > 100000 && pay.account;
-  const rows = doc.items.map((i, x) => `<tr><td>${x + 1}</td><td><b>${i.name}</b>${i.spec ? `<div style="color:#667085;font-size:12px">${i.spec}</div>` : ''}</td><td>${i.qty} ${i.unit}</td><td class="r">${inr(i.rate)}</td><td class="r">${inr(i.qty * i.rate)}</td></tr>`).join('');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title} ${doc.number}</title>
-<style>body{font-family:Inter,system-ui,sans-serif;color:#101828;margin:0;padding:24px} .head{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid ${biz.colour};padding-bottom:16px} .logo{width:64px;height:64px;object-fit:contain} h1{margin:0;font-size:22px} .muted{color:#667085;font-size:13px} table{width:100%;border-collapse:collapse;margin:16px 0} th,td{padding:8px;border-bottom:1px solid #eaecf0;text-align:left;font-size:14px} .r{text-align:right} .box{border:1px solid #eaecf0;border-radius:8px;padding:16px} .flex{display:flex;gap:16px;flex-wrap:wrap} .grow{flex:1} .total{font-size:18px;font-weight:800} img.qr{width:140px;height:140px;object-fit:contain} img.sign{height:56px;object-fit:contain} @media print{body{padding:8px}}</style></head><body>
-<div class="head"><div class="flex">${biz.logo ? `<img class="logo" src="${biz.logo}">` : ''}<div><h1>${biz.name}</h1><div class="muted">${biz.tagline}<br>${biz.address}<br>${biz.phone} ${biz.email}${biz.gstin ? '<br>GSTIN ' + biz.gstin : ''}</div></div></div>
-<div style="text-align:right"><h1 style="color:${biz.colour}">${title}</h1><div class="muted">No ${doc.number}<br>Date ${doc.date}${doc.validity ? '<br>Valid till ' + doc.validity : ''}</div></div></div>
-<div class="flex" style="margin-top:16px"><div class="box grow"><b>Client</b><br>${client.name || ''}<br><span class="muted">${client.phone || ''}<br>${client.site || client.address || ''}${client.gstin ? '<br>GSTIN ' + client.gstin : ''}</span></div></div>
-<table><tr><th>#</th><th>Item</th><th>Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>${rows}</table>
-<div class="flex"><div class="grow">
-${pay.qr ? `<div class="box"><b>Scan to pay</b><br><img class="qr" src="${pay.qr}"><div class="muted">${pay.upi}</div></div>` : ''}
-${showBank ? `<div class="box" style="margin-top:16px"><b>Bank details</b><br>${pay.bank}<br>Account holder ${pay.holder}<br>Account number ${pay.account}<br>IFSC ${pay.ifsc}</div>` : ''}
-</div><div class="box grow">
-<div class="flex" style="justify-content:space-between"><span>Subtotal</span><span>${inr(t.sub)}</span></div>
-${t.disc ? `<div class="flex" style="justify-content:space-between"><span>Discount ${doc.discount}%</span><span>− ${inr(t.disc)}</span></div>` : ''}
-${doc.gst ? `<div class="flex" style="justify-content:space-between"><span>GST ${doc.gstRate}%</span><span>${inr(t.tax)}</span></div>` : ''}
-<div class="flex total" style="justify-content:space-between;border-top:1px solid #eaecf0;padding-top:8px;margin-top:8px"><span>Grand total</span><span>${inr(t.grand)}</span></div>
-<div class="muted">${words(t.grand)}</div>
-${doc.type === 'invoice' ? `<div class="flex" style="justify-content:space-between"><span>Paid</span><span>${inr(doc.paid)}</span></div><div class="flex" style="justify-content:space-between"><b>Balance due</b><b>${inr(t.balance)}</b></div>` : ''}
-${doc.stages ? `<p class="muted"><b>Payment stages</b><br>${doc.stages.replace(/\n/g, '<br>')}</p>` : ''}
+  const rows = doc.items.map((i, x) => `<tr>
+    <td class="c">${x + 1}</td>
+    <td><b>${esc(i.name)}</b>${i.spec ? `<div class="spec">${esc(i.spec)}</div>` : ''}</td>
+    <td class="c">${esc(i.qty)}</td><td class="c">${esc(i.unit)}</td>
+    <td class="r">${inr(i.rate)}</td><td class="r"><b>${inr((+i.qty || 0) * (+i.rate || 0))}</b></td></tr>`).join('');
+  const totalRows = `
+    <tr><td>Subtotal</td><td class="r">${inr(t.sub)}</td></tr>
+    ${t.disc ? `<tr><td>Discount ${esc(doc.discount)}%</td><td class="r">- ${inr(t.disc)}</td></tr>` : ''}
+    ${doc.gst ? `<tr><td>GST ${esc(doc.gstRate)}%</td><td class="r">${inr(t.tax)}</td></tr>` : `<tr><td>GST</td><td class="r">Not applied</td></tr>`}
+    <tr class="grand"><td>Grand total</td><td class="r">${inr(t.grand)}</td></tr>
+    ${doc.type === 'invoice' ? `<tr><td>Paid</td><td class="r">${inr(doc.paid)}</td></tr>
+    <tr class="balance"><td>Balance due</td><td class="r">${inr(t.balance)}</td></tr>` : ''}`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} ${esc(doc.number)}</title>
+<style>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#101828;margin:0;background:#f4f5f8}
+.sheet{max-width:820px;margin:0 auto;background:#fff;border:1px solid #d4d7dc}
+.band{height:10px;background:${colour}}
+.pad{padding:28px 32px 32px}
+.head{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;padding-bottom:18px;border-bottom:2px solid ${colour}}
+.biz{display:flex;gap:14px;align-items:flex-start}
+.logo{width:68px;height:68px;object-fit:contain;border:1px solid #eaecf0;border-radius:8px;padding:4px}
+h1{margin:0;font-size:24px;line-height:1.15}
+.tag{color:${colour};font-weight:700;font-size:13px;margin-top:3px}
+.muted{color:#667085;font-size:12.5px;line-height:1.55}
+.docbox{text-align:right;flex:none}
+.doctitle{display:inline-block;background:${colour};color:#fff;font-size:19px;font-weight:800;letter-spacing:.02em;padding:8px 16px;border-radius:6px;text-transform:uppercase}
+.docmeta{margin-top:10px;font-size:13px;line-height:1.7}
+.docmeta b{color:#101828}
+.parties{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+.party{border:1px solid #d4d7dc;border-radius:8px;padding:14px 16px;background:#fcfcfd}
+.party h3{margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:${colour}}
+.party .name{font-size:16px;font-weight:800;margin-bottom:4px}
+table.items{width:100%;border-collapse:collapse;border:1px solid #d4d7dc;font-size:13.5px}
+table.items th{background:${colour};color:#fff;padding:10px;text-align:left;font-size:12px;letter-spacing:.05em;text-transform:uppercase;border:1px solid ${colour}}
+table.items td{padding:10px;border:1px solid #e3e5e8;vertical-align:top}
+table.items tbody tr:nth-child(even){background:#f9fafb}
+.spec{color:#667085;font-size:12px;margin-top:3px;line-height:1.45}
+.c{text-align:center}.r{text-align:right;white-space:nowrap}
+.lower{display:grid;grid-template-columns:1fr 320px;gap:20px;margin-top:18px;align-items:start}
+.paybox{border:1px solid #d4d7dc;border-radius:8px;padding:14px 16px;margin-bottom:14px}
+.paybox h3{margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:${colour}}
+img.qr{width:132px;height:132px;object-fit:contain}
+table.totals{width:100%;border-collapse:collapse;border:1px solid #d4d7dc;font-size:13.5px}
+table.totals td{padding:9px 12px;border-bottom:1px solid #eaecf0}
+table.totals tr.grand td{background:${colour};color:#fff;font-size:16px;font-weight:800;border-bottom:0}
+table.totals tr.balance td{font-weight:800;background:#fff7ed}
+.words{margin-top:8px;font-size:12.5px;color:#475467}
+.notes{margin-top:18px;border-top:1px solid #eaecf0;padding-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.notes h3{margin:0 0 6px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:${colour}}
+.signs{display:flex;justify-content:space-between;gap:24px;margin-top:34px;align-items:flex-end}
+.signline{border-top:1px solid #98a2b3;padding-top:6px;font-size:12.5px;color:#475467;min-width:180px}
+.for{text-align:right}
+img.sign{height:54px;max-width:170px;object-fit:contain}
+.foot{margin-top:24px;padding-top:10px;border-top:1px solid #eaecf0;text-align:center;color:#98a2b3;font-size:11.5px}
+@media(max-width:640px){.pad{padding:18px}.head,.parties,.lower,.notes{grid-template-columns:1fr;display:grid}.docbox{text-align:left}.signs{flex-direction:column;align-items:flex-start}.for{text-align:left}}
+@media print{body{background:#fff}.sheet{border:0;max-width:none}.pad{padding:0}}
+</style></head><body><div class="sheet"><div class="band"></div><div class="pad">
+<div class="head">
+  <div class="biz">${biz.logo ? `<img class="logo" src="${esc(biz.logo)}">` : ''}<div>
+    <h1>${esc(biz.name)}</h1>${biz.tagline ? `<div class="tag">${esc(biz.tagline)}</div>` : ''}
+    <div class="muted">${esc(biz.address)}${biz.address ? '<br>' : ''}${esc(biz.phone)}${biz.phone && biz.email ? ' · ' : ''}${esc(biz.email)}${biz.gstin ? '<br>GSTIN ' + esc(biz.gstin) : ''}</div>
+  </div></div>
+  <div class="docbox"><span class="doctitle">${esc(title)}</span>
+    <div class="docmeta">Number <b>${esc(doc.number)}</b><br>Date <b>${esc(doc.date)}</b>${doc.validity ? '<br>Valid till <b>' + esc(doc.validity) + '</b>' : ''}</div>
+  </div>
+</div>
+<div class="parties">
+  <div class="party"><h3>${doc.type === 'invoice' ? 'Billed to' : 'Quotation for'}</h3>
+    <div class="name">${esc(client.name) || 'Customer'}</div>
+    <div class="muted">${esc(client.phone)}${client.phone ? '<br>' : ''}${esc(client.address)}${client.gstin ? '<br>GSTIN ' + esc(client.gstin) : ''}</div></div>
+  <div class="party"><h3>From</h3>
+    <div class="name">${esc(biz.name)}</div>
+    <div class="muted">${esc(biz.address)}${biz.address ? '<br>' : ''}${esc(biz.phone)}${biz.phone && biz.email ? ' · ' : ''}${esc(biz.email)}${biz.gstin ? '<br>GSTIN ' + esc(biz.gstin) : ''}</div></div>
+</div>
+<table class="items"><thead><tr><th class="c">S.No</th><th>Item</th><th class="c">Qty</th><th class="c">Unit</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead>
+<tbody>${rows}</tbody></table>
+<div class="lower">
+  <div>
+    ${pay.qr ? `<div class="paybox"><h3>Scan to pay</h3><img class="qr" src="${esc(pay.qr)}">${pay.upi ? `<div class="muted">UPI ${esc(pay.upi)}</div>` : ''}</div>` : ''}
+    ${showBank ? `<div class="paybox"><h3>Bank details</h3><div class="muted" style="color:#101828">${esc(pay.bank)}<br>Account holder ${esc(pay.holder)}<br>Account number ${esc(pay.account)}<br>IFSC ${esc(pay.ifsc)}</div></div>` : ''}
+    ${!pay.qr && !showBank && pay.upi ? `<div class="paybox"><h3>Payment</h3><div class="muted" style="color:#101828">UPI ${esc(pay.upi)}</div></div>` : ''}
+  </div>
+  <div><table class="totals">${totalRows}</table>
+  <div class="words"><b>Amount in words:</b> ${esc(words(t.grand))}</div></div>
+</div>
+${doc.stages || doc.terms ? `<div class="notes">
+  ${doc.stages ? `<div><h3>Payment stages</h3><div class="muted">${esc(doc.stages).replace(/\n/g, '<br>')}</div></div>` : '<div></div>'}
+  ${doc.terms ? `<div><h3>Terms</h3><div class="muted">${esc(doc.terms).replace(/\n/g, '<br>')}</div></div>` : ''}
+</div>` : ''}
+<div class="signs">
+  <div class="signline">Customer signature</div>
+  <div class="for"><div class="muted">For ${esc(biz.name)}</div>
+  ${biz.sign ? `<img class="sign" src="${esc(biz.sign)}">` : '<div style="height:54px"></div>'}
+  ${biz.seal ? `<img class="sign" src="${esc(biz.seal)}">` : ''}
+  <div class="signline">Authorised signatory</div></div>
+</div>
+<div class="foot">${esc(biz.name)}${biz.phone ? ' · ' + esc(biz.phone) : ''}${biz.email ? ' · ' + esc(biz.email) : ''}</div>
 </div></div>
-${doc.terms ? `<p class="muted" style="margin-top:16px"><b>Terms</b><br>${doc.terms.replace(/\n/g, '<br>')}</p>` : ''}
-<div class="flex" style="margin-top:24px;justify-content:space-between"><div>Client signature<br><br>________________</div>
-<div style="text-align:right">For ${biz.name}<br>${biz.sign ? `<img class="sign" src="${biz.sign}">` : '<br><br>'}${biz.seal ? `<img class="sign" src="${biz.seal}">` : ''}<br>Authorised signatory</div></div>
 <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`;
   const w = window.open('', '_blank');
+  if (!w) return;
   w.document.write(html); w.document.close();
 }
 
@@ -215,7 +308,7 @@ function App() {
   const newDoc = type => {
     const n = state.docs.filter(d => d.type === type).length + 1;
     const doc = {id: uid(), type, number: (type === 'invoice' ? 'INV' : 'QT') + '-' + new Date().getFullYear() + '-' + String(n).padStart(3, '0'),
-      date: today(), validity: '', clientId: state.clients[0]?.id || '', gst: true, gstRate: 18, discount: 0, paid: 0,
+      date: today(), validity: '', clientId: '', customerName: '', customerPhone: '', customerAddress: '', customerGstin: '', gst: true, gstRate: 18, discount: 0, paid: 0,
       stages: '10% booking\n50% material order\n30% delivery\n10% handover', terms: 'Final billing on actual site measurement.\nScope outside this document needs written approval first.',
       items: [{name: 'Base unit', spec: 'BWP plywood 18mm, laminate shutter, soft close hardware', qty: 10, unit: 'rft', rate: 12000}]};
     set('docs', d => [doc, ...d]); setEditDoc(doc.id); setTab(type);
@@ -235,7 +328,7 @@ function App() {
           {auth === 'checking' ? <p className="muted">Session check ho raha hai.</p> : auth === 'error' ? (
             <>
               <p className="muted">Backend se connect nahi ho raha. Login screen ka matlab ye nahi ki session khatam ho gaya.</p>
-              <button className="btn login-btn" type="button" onClick={() => window.location.reload()}>Dobara try karo</button>
+              <button className="btn login-btn" type="button" onClick={() => window.location.reload()}>Retry</button>
             </>
           ) : (
             <>
@@ -247,7 +340,7 @@ function App() {
                 <input type="password" autoComplete={setupRequired ? 'new-password' : 'current-password'} required value={login.password} onChange={e => setLogin({...login, password: e.target.value})} />
               </label>
               {loginError ? <p className="login-error">{loginError}</p> : null}
-              <button className="btn login-btn" type="submit" disabled={signingIn}>{signingIn ? 'Please wait' : (setupRequired ? 'Create admin and open app' : 'Sign in')}</button>
+              <button className="btn login-btn" type="submit" disabled={signingIn}>{signingIn ? 'Please wait' : (setupRequired ? 'Create admin' : 'Sign in')}</button>
             </>
           )}
         </form>
@@ -262,7 +355,7 @@ function App() {
           <div className="logo" style={{background: state.biz.colour}}>{state.biz.logo ? <img src={state.biz.logo} alt="" /> : (state.biz.name || 'S')[0]}</div>
           <div><h1>{state.biz.name}</h1><p>Smart Kitchen Studio</p></div>
         </button>
-        <button className="btn" onClick={() => newDoc('quotation')}>+ New quotation</button>
+        <button className="btn" onClick={() => newDoc('quotation')}>New quotation</button>
         <button className="burger" type="button" aria-label="Menu kholo" onClick={() => setMenuOpen(true)}>☰</button>
       </header>
 
@@ -305,7 +398,7 @@ function App() {
                 <tbody>{state.docs.slice(0, 8).map(d => (
                   <tr key={d.id}>
                     <td><b>{d.number}</b></td>
-                    <td>{state.clients.find(c => c.id === d.clientId)?.name || 'No client'}</td>
+                    <td>{customerOf(state, d).name || 'No customer'}</td>
                     <td>{d.date}</td>
                     <td><span className="muted">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
                     <td className="right"><b>{inr(totals(d).grand)}</b></td>
@@ -326,7 +419,7 @@ function App() {
         extra={lead => <button className="btn sm" onClick={() => {
           set('clients', c => [{id: uid(), name: lead.name, phone: lead.phone, address: lead.address, site: lead.address, gstin: '', stage: 'Not Started'}, ...c]);
           set('leads', ls => ls.map(l => l.id === lead.id ? {...l, status: 'Won'} : l));
-        }}>Convert to client</button>} />}
+        }}>Convert</button>} />}
 
       {tab === 'clients' && <People title="Clients" items={state.clients} fields={['name', 'phone', 'address', 'site', 'gstin']}
         statusField="stage" statuses={['Not Started', 'Design', 'Production', 'Delivery', 'Installation', 'Completed']}
@@ -352,7 +445,7 @@ function App() {
                 <tbody>{state.docs.filter(d => d.type === tab).map(d => (
                   <tr key={d.id}>
                     <td><b>{d.number}</b></td>
-                    <td>{state.clients.find(c => c.id === d.clientId)?.name || 'No client'}</td>
+                    <td>{customerOf(state, d).name || 'No customer'}</td>
                     <td>{d.date}</td>
                     <td><span className="muted">{d.type === 'invoice' ? (d.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation'}</span></td>
                     <td className="right"><b>{inr(totals(d).grand)}</b></td>
@@ -376,11 +469,23 @@ function App() {
                 <span className="muted">{totals(doc).grand > 100000 ? 'Bank details PDF me aayegi' : 'Sirf QR PDF me aayega'}</span>
               </div>
               <div className="grid2">
-                <label className="f">Client
-                  <select value={doc.clientId} onChange={e => updDoc({clientId: e.target.value})}>
-                    <option value="">Select client</option>
+                <F label="Customer name" placeholder="Customer ka naam likho" value={doc.customerName ?? customerOf(state, doc).name}
+                  onChange={e => updDoc({customerName: e.target.value})} />
+                <label className="f">Saved client
+                  <select value={doc.clientId || ''} onChange={e => {
+                    const c = state.clients.find(x => x.id === e.target.value);
+                    updDoc(c ? {clientId: c.id, customerName: c.name || '', customerPhone: c.phone || '', customerAddress: c.site || c.address || '', customerGstin: c.gstin || ''}
+                             : {clientId: ''});
+                  }}>
+                    <option value="">Select saved</option>
                     {state.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select></label>
+                <F label="Customer phone" placeholder="Phone number" value={doc.customerPhone ?? customerOf(state, doc).phone}
+                  onChange={e => updDoc({customerPhone: e.target.value})} />
+                <F label="Customer address" placeholder="Site ya address" value={doc.customerAddress ?? customerOf(state, doc).address}
+                  onChange={e => updDoc({customerAddress: e.target.value})} />
+                <F label="Customer GSTIN" placeholder="GSTIN, agar hai" value={doc.customerGstin ?? customerOf(state, doc).gstin}
+                  onChange={e => updDoc({customerGstin: e.target.value})} />
                 <F label="Number" value={doc.number} onChange={e => updDoc({number: e.target.value})} />
                 <F label="Date" type="date" value={doc.date} onChange={e => updDoc({date: e.target.value})} />
                 <F label="Valid till" type="date" value={doc.validity} onChange={e => updDoc({validity: e.target.value})} />
@@ -392,12 +497,24 @@ function App() {
                 <F label="Discount percent" type="number" value={doc.discount} onChange={e => updDoc({discount: e.target.value})} />
                 <F label="Paid amount" type="number" value={doc.paid} onChange={e => updDoc({paid: e.target.value})} />
               </div>
-              <div style={{overflowX: 'auto'}}>
-                <table>
-                  <thead><tr><th>Item</th><th>Specification</th><th>Qty</th><th>Unit</th><th>Rate</th><th className="right">Amount</th><th></th></tr></thead>
+              <div className="row">
+                <button className="btn ghost" type="button" disabled={!customerOf(state, doc).name}
+                  onClick={() => {
+                    const cu = customerOf(state, doc);
+                    const found = state.clients.find(c => c.name.trim().toLowerCase() === cu.name.trim().toLowerCase());
+                    if (found) { updDoc({clientId: found.id}); return; }
+                    const c = {id: uid(), name: cu.name, phone: cu.phone, address: cu.address, site: cu.address, gstin: cu.gstin, stage: 'Not Started'};
+                    set('clients', cs => [c, ...cs]); updDoc({clientId: c.id});
+                  }}>Save client</button>
+                <span className="muted">Naam khud likho ya saved client chuno. Save client dabane par naam Clients me jud jayega.</span>
+              </div>
+              <div className="table-wrap">
+                <table className="doc-items">
+                  <thead><tr><th>S.No</th><th>Item</th><th>Specification</th><th>Qty</th><th>Unit</th><th>Rate</th><th className="right">Amount</th><th></th></tr></thead>
                   <tbody>
                     {doc.items.map((i, x) => (
                       <tr key={x}>
+                        <td className="sno">{x + 1}</td>
                         <td><input value={i.name} onChange={e => updDoc({items: doc.items.map((y, z) => z === x ? {...y, name: e.target.value} : y)})} /></td>
                         <td><input value={i.spec} onChange={e => updDoc({items: doc.items.map((y, z) => z === x ? {...y, spec: e.target.value} : y)})} /></td>
                         <td><input type="number" value={i.qty} onChange={e => updDoc({items: doc.items.map((y, z) => z === x ? {...y, qty: e.target.value} : y)})} /></td>
@@ -413,20 +530,25 @@ function App() {
               <div className="row">
                 <button className="btn ghost" onClick={() => updDoc({items: [...doc.items, {name: '', spec: '', qty: 1, unit: 'pcs', rate: 0}]})}>Add item</button>
                 {['Wall unit', 'Tall unit', 'Loft', 'Countertop', 'Accessories', 'Installation'].map(n =>
-                  <button key={n} className="btn ghost sm" onClick={() => updDoc({items: [...doc.items, {name: n, spec: '', qty: 1, unit: 'rft', rate: 0}]})}>+ {n}</button>)}
+                  <button key={n} className="btn ghost sm" onClick={() => updDoc({items: [...doc.items, {name: n, spec: '', qty: 1, unit: 'rft', rate: 0}]})}>{n}</button>)}
               </div>
               <div className="grid2">
                 <label className="f">Payment stages<textarea value={doc.stages} onChange={e => updDoc({stages: e.target.value})} /></label>
                 <label className="f">Terms<textarea value={doc.terms} onChange={e => updDoc({terms: e.target.value})} /></label>
               </div>
               <div className="row" style={{justifyContent: 'space-between'}}>
-                <div>
-                  <div className="muted">Subtotal {inr(totals(doc).sub)} · Discount {inr(totals(doc).disc)} · GST {inr(totals(doc).tax)}</div>
-                  <div className="stat">{inr(totals(doc).grand)}</div>
-                  <div className="muted">{words(totals(doc).grand)} · Balance {inr(Math.max(0, totals(doc).balance))}</div>
+                <div className="totals-box">
+                  <table className="totals-table"><tbody>
+                    <tr><td>Subtotal</td><td className="right">{inr(totals(doc).sub)}</td></tr>
+                    <tr><td>Discount</td><td className="right">- {inr(totals(doc).disc)}</td></tr>
+                    <tr><td>GST</td><td className="right">{doc.gst ? inr(totals(doc).tax) : 'Not applied'}</td></tr>
+                    <tr className="grand"><td>Grand total</td><td className="right">{inr(totals(doc).grand)}</td></tr>
+                    <tr><td>Balance due</td><td className="right">{inr(Math.max(0, totals(doc).balance))}</td></tr>
+                  </tbody></table>
+                  <div className="muted" style={{marginTop: 8}}>{words(totals(doc).grand)}</div>
                 </div>
                 <div className="row">
-                  <button className="btn brand" onClick={() => printDoc(state, doc)}>Preview and Share PDF</button>
+                  <button className="btn brand" onClick={() => printDoc(state, doc)}>Share PDF</button>
                   <button className="btn ghost" onClick={() => {set('docs', ds => ds.filter(d => d.id !== doc.id)); setEditDoc(null);}}>Delete</button>
                 </div>
               </div>
