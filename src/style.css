@@ -132,3 +132,19 @@ table.totals-table tr.grand td{background:var(--green);color:#fff;font-weight:80
 .cust-item:hover{background:#f4f5f8}
 .cust-item span{color:var(--muted);font-size:12px}
 .cust-empty{padding:var(--s2);color:var(--muted);font-size:13px}
+
+/* Mobile document list: table kata hua nahi dikhega, har document card
+   jaisa dikhega. Amount aur balance ek line me rahenge. */
+td.right,th.right{white-space:nowrap}
+@media(max-width:760px){
+table.doc-list,table.doc-list tbody,table.doc-list tr,table.doc-list td{display:block;width:100%}
+table.doc-list thead{display:none}
+table.doc-list tr{padding:var(--s1) var(--s2);border-bottom:1px solid #e3e5e8}
+table.doc-list tbody tr:last-child{border-bottom:0}
+table.doc-list td{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:4px 0;border-bottom:0;text-align:right;white-space:nowrap}
+table.doc-list td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left}
+table.doc-list td[data-label="Action"]{justify-content:flex-end;padding-top:var(--s1)}
+table.doc-list td[data-label="Action"]::before{content:none}
+.doc-actions{flex-wrap:nowrap}
+.doc-actions .btn{white-space:nowrap}
+}
