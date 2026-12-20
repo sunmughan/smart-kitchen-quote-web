@@ -120,3 +120,15 @@ table.totals-table{border:1px solid var(--line)}
 table.totals-table td{padding:var(--s1) var(--s2)}
 table.totals-table tr.grand td{background:var(--green);color:#fff;font-weight:800;font-size:16px}
 .btn:disabled{opacity:.55;cursor:not-allowed}
+
+/* Customer naam box chhota, baaju me Existing button, neeche saved list. */
+.cust-wrap{position:relative}
+.cust-row{display:flex;gap:var(--s1);align-items:stretch}
+.cust-row input{flex:1;min-width:0}
+.cust-row .btn{flex:none;min-height:38px}
+.cust-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgba(16,24,40,.18);max-height:280px;overflow-y:auto}
+.cust-item{display:flex;flex-direction:column;gap:2px;padding:var(--s1) var(--s2);cursor:pointer;border-bottom:1px solid #e3e5e8}
+.cust-item:last-child{border-bottom:0}
+.cust-item:hover{background:#f4f5f8}
+.cust-item span{color:var(--muted);font-size:12px}
+.cust-empty{padding:var(--s2);color:var(--muted);font-size:13px}

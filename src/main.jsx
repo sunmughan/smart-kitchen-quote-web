@@ -86,7 +86,9 @@ function printDoc(state, doc) {
   const t = totals(doc);
   const title = doc.type === 'invoice' ? (doc.gst ? 'Tax Invoice' : 'Bill of Supply') : 'Quotation';
   const colour = /^#[0-9a-fA-F]{3,8}$/.test(biz.colour || '') ? biz.colour : '#b54708';
-  const showBank = t.grand > 100000 && pay.account;
+  const fmtDate = v => { const d = new Date((v || today()) + 'T00:00:00'); return isNaN(d) ? esc(v) : d.toLocaleDateString('en-IN', {day: '2-digit', month: 'short', year: 'numeric'}); };
+  const blank = '<span class="blank"></span>';
+  const val = v => (v || '').toString().trim() ? esc(v) : blank;
   const rows = doc.items.map((i, x) => `<tr>
     <td class="c">${x + 1}</td>
     <td><b>${esc(i.name)}</b>${i.spec ? `<div class="spec">${esc(i.spec)}</div>` : ''}</td>
@@ -127,10 +129,18 @@ table.items td{padding:10px;border:1px solid #e3e5e8;vertical-align:top}
 table.items tbody tr:nth-child(even){background:#f9fafb}
 .spec{color:#667085;font-size:12px;margin-top:3px;line-height:1.45}
 .c{text-align:center}.r{text-align:right;white-space:nowrap}
-.lower{display:grid;grid-template-columns:1fr 320px;gap:20px;margin-top:18px;align-items:start}
+.lower{display:grid;grid-template-columns:1fr 262px;gap:20px;margin-top:18px;align-items:start}
 .paybox{border:1px solid #d4d7dc;border-radius:8px;padding:14px 16px;margin-bottom:14px}
 .paybox h3{margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:${colour}}
-img.qr{width:132px;height:132px;object-fit:contain}
+img.qr{width:126px;height:126px;object-fit:contain;display:block}
+.paygrid{display:grid;grid-template-columns:158px 1fr;gap:12px}
+.paygrid .paybox{margin-bottom:0}
+.qr-empty{width:126px;height:126px;border:2px dashed #98a2b3;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#667085;font-size:12px;text-align:center;padding:10px}
+.qr-empty b{font-size:14px;color:#101828}
+.bankrow{display:flex;gap:8px;font-size:12.5px;line-height:1.9;color:#101828}
+.bankrow span:first-child{color:#667085;min-width:96px}
+.blank{display:inline-block;min-width:90px;border-bottom:1px dotted #98a2b3;height:1em;vertical-align:bottom}
+.mob{font-weight:700;color:#101828}.paybox .muted{word-break:break-all}
 table.totals{width:100%;border-collapse:collapse;border:1px solid #d4d7dc;font-size:13.5px}
 table.totals td{padding:9px 12px;border-bottom:1px solid #eaecf0}
 table.totals tr.grand td{background:${colour};color:#fff;font-size:16px;font-weight:800;border-bottom:0}
@@ -143,33 +153,39 @@ table.totals tr.balance td{font-weight:800;background:#fff7ed}
 .for{text-align:right}
 img.sign{height:54px;max-width:170px;object-fit:contain}
 .foot{margin-top:24px;padding-top:10px;border-top:1px solid #eaecf0;text-align:center;color:#98a2b3;font-size:11.5px}
-@media(max-width:640px){.pad{padding:18px}.head,.parties,.lower,.notes{grid-template-columns:1fr;display:grid}.docbox{text-align:left}.signs{flex-direction:column;align-items:flex-start}.for{text-align:left}}
+@media(max-width:640px){.pad{padding:18px}.head,.parties,.lower,.notes,.paygrid{grid-template-columns:1fr;display:grid}.docbox{text-align:left}.signs{flex-direction:column;align-items:flex-start}.for{text-align:left}}
 @media print{body{background:#fff}.sheet{border:0;max-width:none}.pad{padding:0}}
 </style></head><body><div class="sheet"><div class="band"></div><div class="pad">
 <div class="head">
   <div class="biz">${biz.logo ? `<img class="logo" src="${esc(biz.logo)}">` : ''}<div>
     <h1>${esc(biz.name)}</h1>${biz.tagline ? `<div class="tag">${esc(biz.tagline)}</div>` : ''}
-    <div class="muted">${esc(biz.address)}${biz.address ? '<br>' : ''}${esc(biz.phone)}${biz.phone && biz.email ? ' · ' : ''}${esc(biz.email)}${biz.gstin ? '<br>GSTIN ' + esc(biz.gstin) : ''}</div>
+    <div class="muted">${esc(biz.address)}${biz.address ? '<br>' : ''}<span class="mob">Mobile: ${val(biz.phone)}</span>${biz.email ? '<br>' + esc(biz.email) : ''}${biz.gstin ? '<br>GSTIN ' + esc(biz.gstin) : ''}</div>
   </div></div>
   <div class="docbox"><span class="doctitle">${esc(title)}</span>
-    <div class="docmeta">Number <b>${esc(doc.number)}</b><br>Date <b>${esc(doc.date)}</b>${doc.validity ? '<br>Valid till <b>' + esc(doc.validity) + '</b>' : ''}</div>
+    <div class="docmeta">Number <b>${esc(doc.number)}</b><br>Date <b>${fmtDate(doc.date)}</b>${doc.validity ? '<br>Valid till <b>' + fmtDate(doc.validity) + '</b>' : ''}</div>
   </div>
 </div>
 <div class="parties">
   <div class="party"><h3>${doc.type === 'invoice' ? 'Billed to' : 'Quotation for'}</h3>
     <div class="name">${esc(client.name) || 'Customer'}</div>
-    <div class="muted">${esc(client.phone)}${client.phone ? '<br>' : ''}${esc(client.address)}${client.gstin ? '<br>GSTIN ' + esc(client.gstin) : ''}</div></div>
+    <div class="muted"><span class="mob">Mobile: ${val(client.phone)}</span>${client.address ? '<br>' + esc(client.address) : ''}${client.gstin ? '<br>GSTIN ' + esc(client.gstin) : ''}</div></div>
   <div class="party"><h3>From</h3>
     <div class="name">${esc(biz.name)}</div>
-    <div class="muted">${esc(biz.address)}${biz.address ? '<br>' : ''}${esc(biz.phone)}${biz.phone && biz.email ? ' · ' : ''}${esc(biz.email)}${biz.gstin ? '<br>GSTIN ' + esc(biz.gstin) : ''}</div></div>
+    <div class="muted">${esc(biz.address)}${biz.address ? '<br>' : ''}<span class="mob">Mobile: ${val(biz.phone)}</span>${biz.email ? '<br>' + esc(biz.email) : ''}${biz.gstin ? '<br>GSTIN ' + esc(biz.gstin) : ''}</div></div>
 </div>
 <table class="items"><thead><tr><th class="c">S.No</th><th>Item</th><th class="c">Qty</th><th class="c">Unit</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead>
 <tbody>${rows}</tbody></table>
 <div class="lower">
-  <div>
-    ${pay.qr ? `<div class="paybox"><h3>Scan to pay</h3><img class="qr" src="${esc(pay.qr)}">${pay.upi ? `<div class="muted">UPI ${esc(pay.upi)}</div>` : ''}</div>` : ''}
-    ${showBank ? `<div class="paybox"><h3>Bank details</h3><div class="muted" style="color:#101828">${esc(pay.bank)}<br>Account holder ${esc(pay.holder)}<br>Account number ${esc(pay.account)}<br>IFSC ${esc(pay.ifsc)}</div></div>` : ''}
-    ${!pay.qr && !showBank && pay.upi ? `<div class="paybox"><h3>Payment</h3><div class="muted" style="color:#101828">UPI ${esc(pay.upi)}</div></div>` : ''}
+  <div class="paygrid">
+    <div class="paybox"><h3>Scan to pay</h3>
+      ${pay.qr ? `<img class="qr" src="${esc(pay.qr)}" alt="Payment QR code">` : '<div class="qr-empty"><b>QR code</b><span>Add QR in Settings</span></div>'}
+      <div class="muted" style="margin-top:8px">UPI: ${val(pay.upi)}</div></div>
+    <div class="paybox"><h3>Bank details</h3>
+      <div class="bankrow"><span>Bank name</span><b>${val(pay.bank)}</b></div>
+      <div class="bankrow"><span>Account holder</span><b>${val(pay.holder)}</b></div>
+      <div class="bankrow"><span>Account number</span><b>${val(pay.account)}</b></div>
+      <div class="bankrow"><span>IFSC</span><b>${val(pay.ifsc)}</b></div>
+    </div>
   </div>
   <div><table class="totals">${totalRows}</table>
   <div class="words"><b>Amount in words:</b> ${esc(words(t.grand))}</div></div>
@@ -185,7 +201,7 @@ ${doc.stages || doc.terms ? `<div class="notes">
   ${biz.seal ? `<img class="sign" src="${esc(biz.seal)}">` : ''}
   <div class="signline">Authorised signatory</div></div>
 </div>
-<div class="foot">${esc(biz.name)}${biz.phone ? ' · ' + esc(biz.phone) : ''}${biz.email ? ' · ' + esc(biz.email) : ''}</div>
+<div class="foot">${esc(biz.name)} · Mobile: ${val(biz.phone)}${biz.email ? ' · ' + esc(biz.email) : ''}</div>
 </div></div>
 <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`;
   const w = window.open('', '_blank');
@@ -205,6 +221,7 @@ function App() {
   const [signingIn, setSigningIn] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showExisting, setShowExisting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState(null);
   const first = useRef(true);
@@ -391,7 +408,7 @@ function App() {
             <div className="card"><p className="kpi-label">Balance pending</p><p className="stat">{inr(pending)}</p></div>
           </div>
           <div className="card flush">
-            <div className="card-head"><h2>Recent documents</h2><span className="muted">Amount Rs 1,00,000 se upar bank details PDF me auto aayegi, neeche sirf QR.</span></div>
+            <div className="card-head"><h2>Recent documents</h2><span className="muted">QR, bank details, date aur mobile number har PDF me dikhega.</span></div>
             {state.docs.length === 0 ? <div className="empty">Abhi koi document nahi hai. New quotation se shuru karo.</div> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>Number</th><th>Client</th><th>Date</th><th>Type</th><th className="right">Amount</th><th className="right">Balance</th><th className="right">Action</th></tr></thead>
@@ -466,20 +483,30 @@ function App() {
             <div className="card col">
               <div className="row" style={{justifyContent: 'space-between'}}>
                 <Heading level={2}>{doc.number}</Heading>
-                <span className="muted">{totals(doc).grand > 100000 ? 'Bank details PDF me aayegi' : 'Sirf QR PDF me aayega'}</span>
+                <span className="muted">'QR aur bank details PDF me dikhegi'</span>
               </div>
               <div className="grid2">
-                <F label="Customer name" placeholder="Customer ka naam likho" value={doc.customerName ?? customerOf(state, doc).name}
-                  onChange={e => updDoc({customerName: e.target.value})} />
-                <label className="f">Saved client
-                  <select value={doc.clientId || ''} onChange={e => {
-                    const c = state.clients.find(x => x.id === e.target.value);
-                    updDoc(c ? {clientId: c.id, customerName: c.name || '', customerPhone: c.phone || '', customerAddress: c.site || c.address || '', customerGstin: c.gstin || ''}
-                             : {clientId: ''});
-                  }}>
-                    <option value="">Select saved</option>
-                    {state.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select></label>
+                <div className="cust-wrap">
+                  <label className="f">Customer name
+                    <span className="cust-row">
+                      <input placeholder="Customer ka naam likho" value={doc.customerName ?? customerOf(state, doc).name}
+                        onChange={e => updDoc({customerName: e.target.value, clientId: ''})} />
+                      <button className="btn ghost" type="button" onClick={() => setShowExisting(v => !v)}>Existing</button>
+                    </span>
+                  </label>
+                  {showExisting ? (
+                    <div className="cust-list">
+                      {state.clients.length === 0 ? <div className="cust-empty">Saved customer nahi hai. Naam khud likho, phir Save client dabao.</div> :
+                        state.clients.map(c => (
+                          <div key={c.id} className="cust-item" onClick={() => {
+                            updDoc({clientId: c.id, customerName: c.name || '', customerPhone: c.phone || '', customerAddress: c.site || c.address || '', customerGstin: c.gstin || ''});
+                            setShowExisting(false);
+                          }}>
+                            <b>{c.name}</b>
+                            <span>{[c.phone, c.site || c.address, c.gstin ? 'GSTIN ' + c.gstin : ''].filter(Boolean).join(' · ')}</span>
+                          </div>))}
+                    </div>) : null}
+                </div>
                 <F label="Customer phone" placeholder="Phone number" value={doc.customerPhone ?? customerOf(state, doc).phone}
                   onChange={e => updDoc({customerPhone: e.target.value})} />
                 <F label="Customer address" placeholder="Site ya address" value={doc.customerAddress ?? customerOf(state, doc).address}
@@ -506,7 +533,7 @@ function App() {
                     const c = {id: uid(), name: cu.name, phone: cu.phone, address: cu.address, site: cu.address, gstin: cu.gstin, stage: 'Not Started'};
                     set('clients', cs => [c, ...cs]); updDoc({clientId: c.id});
                   }}>Save client</button>
-                <span className="muted">Naam khud likho ya saved client chuno. Save client dabane par naam Clients me jud jayega.</span>
+                <span className="muted">Naya naam khud likho ya Existing dabakar saved customer chuno, saari detail apne aap bhar jayegi.</span>
               </div>
               <div className="table-wrap">
                 <table className="doc-items">
@@ -565,7 +592,7 @@ function App() {
           <div className="card col">
             <h2>Branding</h2>
             {['name', 'tagline', 'phone', 'email', 'address', 'gstin'].map(k =>
-              <F key={k} label={k[0].toUpperCase() + k.slice(1)} value={state.biz[k]} onChange={e => setBiz({...state.biz, [k]: e.target.value})} />)}
+              <F key={k} label={k === 'phone' ? 'Mobile number' : k[0].toUpperCase() + k.slice(1)} value={state.biz[k]} onChange={e => setBiz({...state.biz, [k]: e.target.value})} />)}
             <F label="Brand colour" type="color" value={state.biz.colour} onChange={e => setBiz({...state.biz, colour: e.target.value})} />
             <Upload label="Logo" value={state.biz.logo} onChange={v => setBiz({...state.biz, logo: v})} />
             <Upload label="Signature" value={state.biz.sign} onChange={v => setBiz({...state.biz, sign: v})} />
@@ -576,7 +603,7 @@ function App() {
             <Upload label="Payment QR, scan to pay" value={state.pay.qr} onChange={v => setPay({...state.pay, qr: v})} />
             {[['upi', 'UPI id'], ['bank', 'Bank name'], ['holder', 'Account holder'], ['ifsc', 'IFSC'], ['account', 'Account number']].map(([k, label]) =>
               <F key={k} label={label} value={state.pay[k]} onChange={e => setPay({...state.pay, [k]: e.target.value})} />)}
-            <p className="muted">Amount Rs 1,00,000 se upar hoga to bank details PDF me auto aayegi, neeche sirf QR.</p>
+            <p className="muted">QR aur bank details har quotation aur invoice PDF me dikhegi. Khali chhoda to PDF me khali jagah dikhegi.</p>
           </div>
         </div>
           <div className="save-bar">
