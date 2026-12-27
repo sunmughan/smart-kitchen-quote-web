@@ -126,7 +126,7 @@ h1{margin:0;font-size:24px;line-height:1.15}
 .tag{color:${colour};font-weight:700;font-size:13px;margin-top:3px}
 .muted{color:#667085;font-size:12.5px;line-height:1.55}
 .docbox{text-align:right;flex:none}
-.doctitle{display:inline-block;background:${colour};color:#fff;font-size:19px;font-weight:800;letter-spacing:.02em;padding:8px 16px;border-radius:6px;text-transform:uppercase}
+.doctitle{display:inline-block;background:${colour};color:#fff;font-size:19px;font-weight:800;letter-spacing:.02em;padding:8px 16px;border-radius:0;text-transform:uppercase}
 .docmeta{margin-top:10px;font-size:13px;line-height:1.7}
 .docmeta b{color:#101828}
 .parties{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
@@ -164,7 +164,7 @@ table.totals tr.balance td{font-weight:800;background:#fff7ed}
 img.sign{height:54px;max-width:170px;object-fit:contain}
 .foot{margin-top:24px;padding-top:10px;border-top:1px solid #eaecf0;text-align:center;color:#98a2b3;font-size:11.5px}
 @media(max-width:640px){.pad{padding:18px}.head,.parties,.lower,.notes,.paygrid{grid-template-columns:1fr;display:grid}.docbox{text-align:left}.signs{flex-direction:column;align-items:flex-start}.for{text-align:left}}
-@media print{body{background:#fff}.sheet{border:0;max-width:none}.pad{padding:0}}
+@media print{body{background:#fff}.sheet{border:0;max-width:none}.pad{padding:18px 0 0}}
 </style></head><body><div class="sheet"><div class="band"></div><div class="pad">
 <div class="head">
   <div class="biz">${biz.logo ? `<img class="logo" src="${esc(biz.logo)}">` : ''}<div>
