@@ -20,7 +20,7 @@ const apiFetch = (path, opts = {}) => fetch(API + path, {
   headers: {...(opts.headers || {}), ...(getToken() ? {Authorization: 'Bearer ' + getToken()} : {})},
 });
 const uid = () => Math.random().toString(36).slice(2, 9);
-const inr = n => 'Rs ' + Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits: 0});
+const inr = n => '₹ ' + Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits: 0});
 const today = () => new Date().toISOString().slice(0, 10);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Customer naam document par khud likha ja sakta hai. Saved client chuna ho
